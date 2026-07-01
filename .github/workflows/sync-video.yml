@@ -29,16 +29,14 @@ jobs:
 
       - name: Sync video → Lark Base SISMO
         env:
-          # Supabase — dùng chung secrets với saiza-report-bot
-          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-          SUPABASE_REGION: ap-northeast-1
-          # Lark — dùng chung secrets
+          # Supabase REST API
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # Lark
           LARK_DOMAIN: https://open.larksuite.com
           LARK_APP_ID: ${{ secrets.LARK_APP_ID }}
           LARK_APP_SECRET: ${{ secrets.LARK_APP_SECRET }}
-          # SISMO-specific
-          SISMO_LARK_BASE_TOKEN: ${{ secrets.SISMO_LARK_BASE_TOKEN }}
-          SISMO_SHOP_ID: ${{ secrets.SISMO_SHOP_ID }}
-          SISMO_VIDEO_TABLE_NAME: ${{ secrets.SISMO_VIDEO_TABLE_NAME }}
+          # SISMO — để trống → script tự tìm
+          SISMO_LARK_BASE_TOKEN: UhsxwWoxeiRbujktKhQlAHCegIc
+          SISMO_VIDEO_TABLE_NAME: Video KOC SISMO
         run: python src/sync_video_to_lark.py

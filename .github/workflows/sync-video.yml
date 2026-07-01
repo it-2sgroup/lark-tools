@@ -1,0 +1,44 @@
+name: Sync Video SISMO → Lark
+
+# Chạy mỗi ngày lúc 07:30 VN (00:30 UTC) để Lark Base có data mới buổi sáng.
+# Hoặc bấm Run workflow thủ công trên GitHub Actions.
+on:
+  schedule:
+    - cron: '30 0 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: sync-video-sismo
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install --quiet --disable-pip-version-check -r requirements.txt
+
+      - name: Sync video → Lark Base SISMO
+        env:
+          # Supabase — dùng chung secrets với saiza-report-bot
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_REGION: ap-northeast-1
+          # Lark — dùng chung secrets
+          LARK_DOMAIN: https://open.larksuite.com
+          LARK_APP_ID: ${{ secrets.LARK_APP_ID }}
+          LARK_APP_SECRET: ${{ secrets.LARK_APP_SECRET }}
+          # SISMO-specific
+          SISMO_LARK_BASE_TOKEN: ${{ secrets.SISMO_LARK_BASE_TOKEN }}
+          SISMO_SHOP_ID: ${{ secrets.SISMO_SHOP_ID }}
+          SISMO_VIDEO_TABLE_NAME: ${{ secrets.SISMO_VIDEO_TABLE_NAME }}
+        run: python src/sync_video_to_lark.py

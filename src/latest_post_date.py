@@ -11,19 +11,30 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone, timedelta
 from lark_client import LarkClient
-from pull_official_table import txt, search, VID_RE, BASE, T_WORK
+from pull_official_table import txt, search, VID_RE, BASE, T_WORK, DAY
 
 COL = "Ngày đăng đầu tiên"
 SRC = ["Link video (dán tay) 1", "Link video (API)", "List Link bài đăng", "Link bài đăng"]
+DATE_FLDS = ["Thời gian bắt đầu chiến dịch", "Thời gian kết thúc"]
+BUFFER = 2 * DAY                 # cho trễ 1-2 ngày sau khi chiến dịch kết thúc
 VN = timezone(timedelta(hours=7))
 
-def first_ms(f):                 # ngày đăng video ĐẦU TIÊN (min) từ các nguồn link
-    best = None
-    for k in SRC:
-        for vid in VID_RE.findall(txt(f.get(k))):
-            ms = (int(vid) >> 32) * 1000
-            if best is None or ms < best: best = ms
-    return best
+def _date(f, k):
+    v = f.get(k)
+    if isinstance(v, dict): v = v.get("value")
+    if isinstance(v, list) and v:
+        try: return int(v[0])
+        except (TypeError, ValueError): return None
+    return None
+
+def first_air_ms(f):             # ngày Air link ĐẦU TIÊN thỏa TRONG khoảng chiến dịch (+2 ngày)
+    post = [(int(vid) >> 32) * 1000 for k in SRC for vid in VID_RE.findall(txt(f.get(k)))]
+    if not post: return None
+    st, en = _date(f, DATE_FLDS[0]), _date(f, DATE_FLDS[1])
+    if st and en:
+        cand = [m for m in post if st <= m <= en + BUFFER]
+        return min(cand) if cand else None     # không có link nào trong khoảng → không tính
+    return min(post)             # chiến dịch thiếu ngày → tạm lấy link sớm nhất
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--dry-run", action="store_true"); a = ap.parse_args()
@@ -36,9 +47,9 @@ def main():
     updates = []; nhave = 0
     for i in range(0, len(ids), 100):
         d = c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_get",
-                       json={"record_ids": ids[i:i+100], "field_names": SRC})
+                       json={"record_ids": ids[i:i+100], "field_names": SRC + DATE_FLDS})
         for r in d["records"]:
-            ms = first_ms(r["fields"])
+            ms = first_air_ms(r["fields"])
             if ms: nhave += 1
             updates.append({"record_id": r["record_id"], "fields": {COL: ms}})
     print(f"Tổng dòng: {len(updates)} · có ngày đăng đầu tiên: {nhave}")

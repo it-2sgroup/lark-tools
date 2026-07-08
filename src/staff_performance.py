@@ -15,7 +15,7 @@ from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from lark_client import LarkClient
 from pull_official_table import txt, search, BASE, T_WORK, STAGE_FLD
-from latest_post_date import first_ms, SRC as LINK_SRC   # dùng chung: ngày video ĐẦU TIÊN
+from latest_post_date import first_air_ms, SRC as LINK_SRC, DATE_FLDS   # dùng chung: link đầu tiên Air trong khoảng chiến dịch
 
 T_PERF_NAME = "Điểm hiệu suất Booking"
 VN = timezone(timedelta(hours=7))
@@ -34,7 +34,7 @@ def parse_month(s):          # "Tháng 6" -> "2026-06"
 
 def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu
     ids = [r["record_id"] for r in search(c, T_WORK, ["Mã hợp tác"])]
-    FL = ["Cấp chiển dịch", STAGE_FLD, "Người thực hiện"] + LINK_SRC
+    FL = ["Cấp chiển dịch", STAGE_FLD, "Người thực hiện"] + LINK_SRC + DATE_FLDS
     M = defaultdict(lambda: {"tong": 0, "dax": 0, "c1": 0, "c2": 0, "nocap": 0})
     for i in range(0, len(ids), 100):
         d = c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_get",
@@ -43,8 +43,8 @@ def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu
             f = r["fields"]
             u = f.get("Người thực hiện"); nm = u[0].get("name") if isinstance(u, list) and u else ""
             if not nm: continue
-            ms = first_ms(f)                          # ngày video ĐẦU TIÊN
-            if not ms: continue                       # phải CÓ link đăng
+            ms = first_air_ms(f)                      # link đầu tiên Air TRONG khoảng chiến dịch (+2 ngày)
+            if not ms: continue                       # không có link Air trong khoảng → không tính
             mon = datetime.fromtimestamp(ms / 1000, VN).strftime("%Y-%m")
             g = M[(nm, mon)]; g["tong"] += 1
             if _fx(f, STAGE_FLD) == "Xong":            # ĐÃ XONG = link + luồng Xong

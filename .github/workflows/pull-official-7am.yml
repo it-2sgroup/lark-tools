@@ -5,7 +5,7 @@ name: Pull official table (7h VN)
 
 on:
   schedule:
-    - cron: "0 0 * * *"
+    - cron: "17 0 * * *"     # 00:17 UTC = 07:17 VN (lệch phút :00 để né kẹt cron toàn cầu)
   workflow_dispatch: {}      # cho phép bấm chạy tay để test
 
 concurrency:

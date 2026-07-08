@@ -28,10 +28,16 @@ jobs:
           psql --version || (sudo apt-get update && sudo apt-get install -y postgresql-client)
           pip install requests python-dotenv
 
-      - name: Chạy puller
+      - name: Chạy puller (kéo video → bảng làm việc + chi tiết + toàn bộ)
         env:
           LARK_APP_ID: ${{ secrets.LARK_APP_ID }}
           LARK_APP_SECRET: ${{ secrets.LARK_APP_SECRET }}
           SISMO_PGPASSWORD: ${{ secrets.SISMO_PGPASSWORD }}
           SUPABASE_SERVICE_ROLE_JWT: ${{ secrets.SUPABASE_SERVICE_ROLE_JWT }}
         run: python3 src/pull_official_table.py
+
+      - name: Chấm điểm hiệu suất Booking
+        env:
+          LARK_APP_ID: ${{ secrets.LARK_APP_ID }}
+          LARK_APP_SECRET: ${{ secrets.LARK_APP_SECRET }}
+        run: python3 src/staff_performance.py

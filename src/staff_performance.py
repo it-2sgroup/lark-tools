@@ -1,25 +1,26 @@
 """
-Bảng ĐIỂM HIỆU SUẤT BOOKING (base SISMO Booking AFF T3) — dạng MA TRẬN dễ đọc.
-Mỗi nhân viên 1 DÒNG · mỗi tháng 1 CỘT điểm · cột TỔNG · cột "Chưa gắn cấp (chờ)".
-Điểm = MHT Cấp1 ×1 + MHT Cấp2 ×2. Chỉ tính MHT CÓ link đăng (gộp mọi nguồn).
-Tháng = tháng video ĐĂNG THẬT (bóc timestamp từ mã video). MHT chưa gắn cấp → 0 điểm.
-Chạy:  python3 src/staff_performance.py --dry-run   |   python3 src/staff_performance.py
+Bảng ĐIỂM HIỆU SUẤT BOOKING (base SISMO Booking AFF T3) — dạng MA TRẬN.
+Mỗi nhân viên 1 DÒNG. Cột:
+  Tổng MHT | Đã xong | Mã Cấp 1 | Mã Cấp 2 | [Điểm từng tháng] | TỔNG điểm | Chưa gắn cấp
+- "ĐÃ XONG" = MHT CÓ link đăng (gộp mọi nguồn) VÀ luồng việc = "Xong".
+- Điểm = (Mã Cấp1 đã xong)×1 + (Mã Cấp2 đã xong)×2. Chỉ tính trên mã ĐÃ XONG.
+- Tháng = tháng video ĐĂNG THẬT (bóc từ mã video). MHT đã xong nhưng chưa gắn cấp → 0 điểm (đếm riêng).
+Chạy:  python3 src/staff_performance.py --dry-run  |  python3 src/staff_performance.py
 """
 from __future__ import annotations
 import argparse
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from lark_client import LarkClient
-from pull_official_table import txt, search, VID_RE, MANUAL_COLS, BASE, T_WORK
+from pull_official_table import txt, search, VID_RE, MANUAL_COLS, BASE, T_WORK, STAGE_FLD
 
 T_PERF_NAME = "Điểm hiệu suất Booking"
 VN = timezone(timedelta(hours=7))
 
-def mlabel(mon):  # "2026-04" -> "T4/26"
-    y, m = mon.split("-"); return f"T{int(m)}/{y[2:]}"
+def mlabel(mon): y, m = mon.split("-"); return f"T{int(m)}/{y[2:]}"
 
-def cap_of(f):
-    v = f.get("Cấp chiển dịch")
+def _fx(f, key):  # đọc formula/stage wrapped {type,value:[{text}]}
+    v = f.get(key)
     if isinstance(v, dict): v = v.get("value")
     if isinstance(v, list) and v:
         x = v[0]; return (x.get("text") if isinstance(x, dict) else str(x)).strip()
@@ -35,57 +36,60 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--dry-run", action="store_true"); a = ap.parse_args()
     c = LarkClient()
     ids = [r["record_id"] for r in search(c, T_WORK, ["Mã hợp tác"])]
-    FL = ["Cấp chiển dịch", "Người thực hiện", "Link bài đăng", "Link video (API)"] + MANUAL_COLS
-    agg = defaultdict(lambda: [0, 0, 0])   # (staff, month) -> [c1, c2, nocap]
-    capchk = defaultdict(int)
+    FL = ["Cấp chiển dịch", STAGE_FLD, "Người thực hiện", "Link bài đăng", "Link video (API)"] + MANUAL_COLS
+    tong = defaultdict(int)                         # staff -> tổng MHT
+    dax = defaultdict(int)                           # staff -> số mã đã xong
+    c1 = defaultdict(int); c2 = defaultdict(int); nocap = defaultdict(int)
+    mpts = defaultdict(lambda: defaultdict(int))     # staff -> month -> điểm (đã xong)
+    capchk = defaultdict(int); stgchk = defaultdict(int)
     for i in range(0, len(ids), 100):
         d = c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_get",
                        json={"record_ids": ids[i:i+100], "field_names": FL})
         for r in d["records"]:
-            f = r["fields"]; cap = cap_of(f); capchk[cap or "(trống)"] += 1
-            vid = vid_of(f)
-            if not vid: continue
+            f = r["fields"]
             u = f.get("Người thực hiện"); nm = u[0].get("name") if isinstance(u, list) and u else ""
             if not nm: continue
+            tong[nm] += 1
+            cap = _fx(f, "Cấp chiển dịch"); stage = _fx(f, STAGE_FLD)
+            capchk[cap or "(trống)"] += 1; stgchk[stage or "(trống)"] += 1
+            vid = vid_of(f)
+            if not (vid and stage == "Xong"):        # ĐÃ XONG = có link + luồng Xong
+                continue
+            dax[nm] += 1
             mon = datetime.fromtimestamp((int(vid) >> 32), VN).strftime("%Y-%m")
-            k = (nm, mon)
-            if cap == "Cấp 1": agg[k][0] += 1
-            elif cap == "Cấp 2": agg[k][1] += 1
-            else: agg[k][2] += 1
-    print("Kiểm chứng cấp:", dict(capchk))
-    months = sorted({mo for (_, mo) in agg})
-    staffs = sorted({nm for (nm, _) in agg})
-    # gom theo nhân viên -> hàng ma trận
+            if cap == "Cấp 1": c1[nm] += 1; mpts[nm][mon] += 1
+            elif cap == "Cấp 2": c2[nm] += 1; mpts[nm][mon] += 2
+            else: nocap[nm] += 1
+    print("Kiểm chứng cấp:", dict(capchk)); print("Kiểm chứng luồng:", dict(stgchk))
+    months = sorted({mo for st in mpts.values() for mo in st})
+    staffs = sorted(tong, key=lambda n: -(c1[n] + 2 * c2[n]))
     rows = {}
     for nm in staffs:
-        row = {"Nhân viên": nm}
-        tot = nocap = 0
-        for mo in months:
-            c1, c2, nc = agg.get((nm, mo), [0, 0, 0])
-            row[mlabel(mo)] = c1 + 2 * c2; tot += c1 + 2 * c2; nocap += nc
-        row["TỔNG"] = tot; row["Chưa gắn cấp (chờ)"] = nocap
+        row = {"Nhân viên": nm, "Tổng MHT": tong[nm], "Đã xong": dax[nm],
+               "Mã Cấp 1": c1[nm], "Mã Cấp 2": c2[nm], "Chưa gắn cấp": nocap[nm]}
+        for mo in months: row[mlabel(mo)] = mpts[nm].get(mo, 0)
+        row["TỔNG điểm"] = c1[nm] + 2 * c2[nm]
         rows[nm] = row
-    print(f"\n{'Nhân viên':<34}" + "".join(f"{mlabel(m):>8}" for m in months) + f"{'TỔNG':>8}")
-    for nm in sorted(rows, key=lambda n: -rows[n]["TỔNG"]):
-        print(f"{nm:<34}" + "".join(f"{rows[nm][mlabel(m)]:>8}" for m in months) + f"{rows[nm]['TỔNG']:>8}")
+    print(f"\n{'Nhân viên':<32}{'TổngMHT':>8}{'Xong':>6}{'C1':>5}{'C2':>5}{'Điểm':>6}")
+    for nm in staffs:
+        print(f"{nm:<32}{tong[nm]:>8}{dax[nm]:>6}{c1[nm]:>5}{c2[nm]:>5}{c1[nm]+2*c2[nm]:>6}")
     if a.dry_run:
         print("(dry-run — không ghi)"); return
 
-    # tạo bảng (nếu chưa có) với cột theo thứ tự đẹp: Nhân viên | các tháng | TỔNG | Chưa gắn cấp
     d = c._request("GET", f"/open-apis/bitable/v1/apps/{BASE}/tables", params={"page_size": 100})
     tid = next((t["table_id"] for t in d.get("items", []) if t["name"] == T_PERF_NAME), None)
+    order = ["Nhân viên", "Tổng MHT", "Đã xong", "Mã Cấp 1", "Mã Cấp 2"] + [mlabel(m) for m in months] + ["TỔNG điểm", "Chưa gắn cấp"]
+    types = {"Nhân viên": 1}
     if not tid:
-        flds = [{"field_name": "Nhân viên", "type": 1}] + [{"field_name": mlabel(m), "type": 2} for m in months] \
-               + [{"field_name": "TỔNG", "type": 2}, {"field_name": "Chưa gắn cấp (chờ)", "type": 2}]
+        flds = [{"field_name": n, "type": types.get(n, 2)} for n in order]
         tid = c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables",
                          json={"table": {"name": T_PERF_NAME, "fields": flds}})["table_id"]
         print(f"  + tạo bảng {T_PERF_NAME}")
-    else:  # đảm bảo cột tháng mới tồn tại
+    else:
         have = {f["field_name"] for f in c.list_fields(BASE, tid)}
-        for m in months:
-            if mlabel(m) not in have:
-                c.create_field(BASE, tid, {"field_name": mlabel(m), "type": 2}); print(f"  + cột {mlabel(m)}")
-    # upsert theo Nhân viên
+        for n in order:
+            if n not in have:
+                c.create_field(BASE, tid, {"field_name": n, "type": types.get(n, 2)}); print(f"  + cột {n}")
     ex = {txt(r["fields"].get("Nhân viên")): r["record_id"] for r in search(c, tid, ["Nhân viên"])}
     cr, up = [], []
     for nm, fl in rows.items():
@@ -95,7 +99,7 @@ def main():
     for i in range(0, len(cr), 500): c.create_records(BASE, tid, cr[i:i+500])
     for i in range(0, len(up), 500): c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{tid}/records/batch_update", json={"records": up[i:i+500]})
     for i in range(0, len(dl), 500): c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{tid}/records/batch_delete", json={"records": dl[i:i+500]})
-    print(f"✓ Bảng điểm (ma trận): {len(rows)} nhân viên (tạo {len(cr)}/cập nhật {len(up)}/xóa {len(dl)})")
+    print(f"✓ Bảng điểm: {len(rows)} nhân viên (tạo {len(cr)}/cập nhật {len(up)}/xóa {len(dl)})")
 
 if __name__ == "__main__":
     main()

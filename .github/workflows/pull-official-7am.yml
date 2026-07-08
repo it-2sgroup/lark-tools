@@ -36,6 +36,12 @@ jobs:
           SUPABASE_SERVICE_ROLE_JWT: ${{ secrets.SUPABASE_SERVICE_ROLE_JWT }}
         run: python3 src/pull_official_table.py
 
+      - name: Điền cột "Ngày đăng gần nhất" vào bảng làm việc
+        env:
+          LARK_APP_ID: ${{ secrets.LARK_APP_ID }}
+          LARK_APP_SECRET: ${{ secrets.LARK_APP_SECRET }}
+        run: python3 src/latest_post_date.py
+
       - name: Chấm điểm hiệu suất Booking
         env:
           LARK_APP_ID: ${{ secrets.LARK_APP_ID }}

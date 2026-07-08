@@ -1,11 +1,11 @@
 """
 Bảng ĐIỂM HIỆU SUẤT BOOKING (base SISMO Booking AFF T3) — dạng ĐIỀN THEO DÒNG.
 Sếp tự tạo dòng + fill 2 cột: "Nhân viên A" (người) và "Tháng" (Tháng 1..12).
-Script kéo số đúng theo (người + tháng) đó, điền vào:
-  Tổng MHT | Đã xong | Mã Cấp 1 | Mã Cấp 2 | TỔNG điểm | Chưa gắn cấp
-- "Tổng MHT" (tháng) = mã của NV CÓ link đăng đăng trong tháng (mọi luồng).
-- "Đã xong" = mã có link đăng VÀ luồng việc = "Xong", đăng trong tháng.
-- Điểm = (Cấp1 đã xong)×1 + (Cấp2 đã xong)×2. Tháng = tháng video ĐĂNG THẬT.
+Script kéo số đúng theo (người + tháng) đó, điền phễu công việc:
+  Tổng MHT | Đã xong | Đang làm | Thất bại | Mã Cấp 1 | Mã Cấp 2 | TỔNG điểm | Chưa gắn cấp
+- Mỗi mã gán 1 tháng: có Air hợp lệ → tháng ngày Air; chưa Air → tháng cột "Tháng".
+- "Đã xong" = Air trong khoảng chiến dịch (+2 ngày) VÀ luồng "Xong". Điểm = Cấp1×1 + Cấp2×2 (đã xong).
+- "Thất bại" = Kết quả hợp tác = Thất bại. "Đang làm" = Tổng - Đã xong - Thất bại.
 - KHÔNG tự tạo/xóa dòng (do Sếp quản lý). Năm mặc định 2026 (data hiện tại).
 Chạy:  python3 src/staff_performance.py --dry-run  |  python3 src/staff_performance.py
 """
@@ -23,19 +23,24 @@ YEAR = "2026"   # "Tháng" không có năm → mặc định 2026 (data hiện t
 
 def _fx(f, key):
     v = f.get(key)
+    if isinstance(v, str): return v.strip()          # single-select trả chuỗi thuần (vd "Thất bại ")
     if isinstance(v, dict): v = v.get("value")
     if isinstance(v, list) and v:
-        x = v[0]; return (x.get("text") if isinstance(x, dict) else str(x)).strip()
+        x = v[0]
+        if isinstance(x, dict): return (x.get("text") or x.get("name") or "").strip()
+        return str(x).strip()
     return ""
 
 def parse_month(s):          # "Tháng 6" -> "2026-06"
     m = re.search(r"(\d{1,2})", s or "")
     return f"{YEAR}-{int(m.group(1)):02d}" if m else None
 
-def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu
+def _zero(): return {"tong": 0, "dax": 0, "c1": 0, "c2": 0, "nocap": 0, "fail": 0}
+
+def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu (đầy đủ phễu công việc)
     ids = [r["record_id"] for r in search(c, T_WORK, ["Mã hợp tác"])]
-    FL = ["Cấp chiển dịch", STAGE_FLD, "Người thực hiện"] + LINK_SRC + DATE_FLDS
-    M = defaultdict(lambda: {"tong": 0, "dax": 0, "c1": 0, "c2": 0, "nocap": 0})
+    FL = ["Cấp chiển dịch", STAGE_FLD, "Người thực hiện", "Kết quả hợp tác", "Tháng"] + LINK_SRC + DATE_FLDS
+    M = defaultdict(_zero)
     for i in range(0, len(ids), 100):
         d = c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_get",
                        json={"record_ids": ids[i:i+100], "field_names": FL})
@@ -44,10 +49,14 @@ def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu
             u = f.get("Người thực hiện"); nm = u[0].get("name") if isinstance(u, list) and u else ""
             if not nm: continue
             ms = first_air_ms(f)                      # link đầu tiên Air TRONG khoảng chiến dịch (+2 ngày)
-            if not ms: continue                       # không có link Air trong khoảng → không tính
-            mon = datetime.fromtimestamp(ms / 1000, VN).strftime("%Y-%m")
+            if ms:                                    # có Air hợp lệ → tháng theo ngày Air
+                mon = datetime.fromtimestamp(ms / 1000, VN).strftime("%Y-%m")
+            else:                                     # chưa Air → tháng theo cột "Tháng" của mã
+                mon = parse_month(_fx(f, "Tháng"))
+            if not mon: continue                      # không xác định được tháng → bỏ
             g = M[(nm, mon)]; g["tong"] += 1
-            if _fx(f, STAGE_FLD) == "Xong":            # ĐÃ XONG = link + luồng Xong
+            if _fx(f, "Kết quả hợp tác") == "Thất bại": g["fail"] += 1
+            if ms and _fx(f, STAGE_FLD) == "Xong":    # ĐÃ XONG = Air hợp lệ + luồng Xong
                 g["dax"] += 1
                 cap = _fx(f, "Cấp chiển dịch")
                 if cap == "Cấp 1": g["c1"] += 1
@@ -63,21 +72,26 @@ def main():
     tid = next((t["table_id"] for t in d.get("items", []) if t["name"] == T_PERF_NAME), None)
     if not tid:
         print("Chưa có bảng 'Điểm hiệu suất Booking' — Sếp tạo bảng + cột Nhân viên A/Tháng trước."); return
+    have = {x["field_name"] for x in c.list_fields(BASE, tid)}   # đảm bảo có cột mới
+    for n in ["Đang làm", "Thất bại"]:
+        if n not in have and not a.dry_run:
+            c.create_field(BASE, tid, {"field_name": n, "type": 2}); print(f"  + cột {n}")
     rows = search(c, tid, ["Nhân viên A", "Tháng"])
     updates, skipped = [], 0
-    print(f"{'Nhân viên':<34}{'Tháng':<9}{'TổngMHT':>8}{'Xong':>6}{'C1':>4}{'C2':>4}{'Điểm':>6}")
+    print(f"{'Nhân viên':<32}{'Tháng':<7}{'Tổng':>6}{'Xong':>6}{'Làm':>5}{'Thất bại':>9}{'Điểm':>6}")
     for r in rows:
         f = r["fields"]
         u = f.get("Nhân viên A"); nm = u[0].get("name") if isinstance(u, list) and u else ""
         mon = parse_month(txt(f.get("Tháng")))
         if not nm or not mon:
             skipped += 1; continue                    # dòng chưa fill đủ → bỏ qua
-        g = M.get((nm, mon), {"tong": 0, "dax": 0, "c1": 0, "c2": 0, "nocap": 0})
+        g = M.get((nm, mon), _zero())
         diem = g["c1"] + 2 * g["c2"]
-        print(f"{nm:<34}{mon[5:]+'/'+mon[2:4]:<9}{g['tong']:>8}{g['dax']:>6}{g['c1']:>4}{g['c2']:>4}{diem:>6}")
+        danglam = g["tong"] - g["dax"] - g["fail"]     # còn lại = đang làm (chưa xong, chưa thất bại)
+        print(f"{nm:<32}{mon[5:]+'/'+mon[2:4]:<7}{g['tong']:>6}{g['dax']:>6}{danglam:>5}{g['fail']:>9}{diem:>6}")
         updates.append({"record_id": r["record_id"], "fields": {
-            "Tổng MHT": g["tong"], "Đã xong": g["dax"], "Mã Cấp 1": g["c1"],
-            "Mã Cấp 2": g["c2"], "TỔNG điểm": diem, "Chưa gắn cấp": g["nocap"]}})
+            "Tổng MHT": g["tong"], "Đã xong": g["dax"], "Đang làm": danglam, "Thất bại": g["fail"],
+            "Mã Cấp 1": g["c1"], "Mã Cấp 2": g["c2"], "TỔNG điểm": diem, "Chưa gắn cấp": g["nocap"]}})
     print(f"\n{len(updates)} dòng sẽ điền · {skipped} dòng bỏ qua (chưa fill Nhân viên A/Tháng)")
     if a.dry_run:
         print("(dry-run — không ghi)"); return

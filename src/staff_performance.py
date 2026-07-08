@@ -16,6 +16,7 @@ from pull_official_table import txt, search, VID_RE, MANUAL_COLS, BASE, T_WORK, 
 
 T_PERF_NAME = "Điểm hiệu suất Booking"
 VN = timezone(timedelta(hours=7))
+NGHI_VIEC = ["Thanh Hương", "Kim Ánh", "Kim Huyền", "Anh Đài"]  # NV đã nghỉ — bỏ khỏi bảng, ngưng cập nhật
 
 def mlabel(mon): y, m = mon.split("-"); return f"T{int(m)}/{y[2:]}"
 
@@ -48,7 +49,7 @@ def main():
         for r in d["records"]:
             f = r["fields"]
             u = f.get("Người thực hiện"); nm = u[0].get("name") if isinstance(u, list) and u else ""
-            if not nm: continue
+            if not nm or any(x in nm for x in NGHI_VIEC): continue   # bỏ NV đã nghỉ
             tong[nm] += 1
             cap = _fx(f, "Cấp chiển dịch"); stage = _fx(f, STAGE_FLD)
             capchk[cap or "(trống)"] += 1; stgchk[stage or "(trống)"] += 1

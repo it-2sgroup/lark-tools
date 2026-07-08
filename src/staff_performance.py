@@ -14,7 +14,8 @@ import argparse, re
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from lark_client import LarkClient
-from pull_official_table import txt, search, VID_RE, MANUAL_COLS, BASE, T_WORK, STAGE_FLD
+from pull_official_table import txt, search, BASE, T_WORK, STAGE_FLD
+from latest_post_date import first_ms, SRC as LINK_SRC   # dùng chung: ngày video ĐẦU TIÊN
 
 T_PERF_NAME = "Điểm hiệu suất Booking"
 VN = timezone(timedelta(hours=7))
@@ -27,19 +28,13 @@ def _fx(f, key):
         x = v[0]; return (x.get("text") if isinstance(x, dict) else str(x)).strip()
     return ""
 
-def vid_of(f):
-    for k in ["Link bài đăng", "Link video (API)"] + MANUAL_COLS:
-        m = VID_RE.search(txt(f.get(k)))
-        if m: return m.group(1)
-    return None
-
 def parse_month(s):          # "Tháng 6" -> "2026-06"
     m = re.search(r"(\d{1,2})", s or "")
     return f"{YEAR}-{int(m.group(1)):02d}" if m else None
 
 def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu
     ids = [r["record_id"] for r in search(c, T_WORK, ["Mã hợp tác"])]
-    FL = ["Cấp chiển dịch", STAGE_FLD, "Người thực hiện", "Link bài đăng", "Link video (API)"] + MANUAL_COLS
+    FL = ["Cấp chiển dịch", STAGE_FLD, "Người thực hiện"] + LINK_SRC
     M = defaultdict(lambda: {"tong": 0, "dax": 0, "c1": 0, "c2": 0, "nocap": 0})
     for i in range(0, len(ids), 100):
         d = c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_get",
@@ -48,9 +43,9 @@ def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu
             f = r["fields"]
             u = f.get("Người thực hiện"); nm = u[0].get("name") if isinstance(u, list) and u else ""
             if not nm: continue
-            vid = vid_of(f)
-            if not vid: continue                      # phải CÓ link đăng
-            mon = datetime.fromtimestamp((int(vid) >> 32), VN).strftime("%Y-%m")
+            ms = first_ms(f)                          # ngày video ĐẦU TIÊN
+            if not ms: continue                       # phải CÓ link đăng
+            mon = datetime.fromtimestamp(ms / 1000, VN).strftime("%Y-%m")
             g = M[(nm, mon)]; g["tong"] += 1
             if _fx(f, STAGE_FLD) == "Xong":            # ĐÃ XONG = link + luồng Xong
                 g["dax"] += 1

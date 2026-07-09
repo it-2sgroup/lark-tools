@@ -196,7 +196,7 @@ def main():
                 fetched += 1
     if need: print(f"Pre-fetch link tay ngoài kho: gọi API lấy thêm {fetched} video")
 
-    updates, detail, allrec = [], {}, {}
+    updates, allrec = [], {}
     matched = set(); stat = defaultdict(int)
     for r in rows:
         f = r["fields"]
@@ -281,19 +281,13 @@ def main():
                 "Ngày đăng (API)": max((v["post_ms"] for v in cand if v["post_ms"]), default=None),
                 "Nguồn khớp": "KOC + SP + thời gian" + (" + link tay" if manual else ""),
             })
-            for v in cand:
-                k = f"{mht}|{v['vid']}"
-                l = f"https://www.tiktok.com/@{v['handle']}/video/{v['vid']}"
-                detail[k] = {"Khóa": k, "Mã hợp tác": mht, "Mã video": str(v["vid"]), "KOC": handle, "Chiến dịch": ci.get("name", ""), "Shop": v["sname"],
-                             "Link video": {"link": l, "text": l}, "View": v["views"], "GMV": v["gmv"], "Số bán": v["units"],
-                             "Ngày đăng": v["post_ms"], "Nguồn": "TikTok Shop API", "Cập nhật lúc": now}
         else:
             flds.update({n: None for n, _ in NEW_FIELDS})
             flds["Trạng thái kéo"] = status
             flds["Cảnh báo link tay"] = (" · ".join(reasons) or None)
         updates.append({"record_id": r["record_id"], "fields": flds})
 
-    print(f"\nTổng dòng: {len(rows)} | video chi tiết: {len(detail)} | bảng toàn bộ: {len(allrec)}")
+    print(f"\nTổng dòng: {len(rows)} | bảng video: {len(allrec)}")
     for k, v in sorted(stat.items()): print(f"  {v:>4}  {k}")
     if a.dry_run:
         print("(dry-run — không ghi)"); return
@@ -307,23 +301,13 @@ def main():
             updates.append({"record_id": rid, "fields": fl})
     for i in range(0, len(updates), 500):
         c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_update", json={"records": updates[i:i+500]})
-    # detail upsert — đảm bảo cột mới "Mã video" tồn tại ở bảng chi tiết
-    if "Mã video" not in {x["field_name"] for x in c.list_fields(BASE, T_DETAIL)}:
-        c.create_field(BASE, T_DETAIL, {"field_name": "Mã video", "type": 1}); print("  + cột Mã video (chi tiết)")
-    exist = {}
-    for r in search(c, T_DETAIL, ["Khóa"]):
-        k = txt(r["fields"].get("Khóa"))
-        if k: exist[k] = r["record_id"]
-    dc, du, dd = [], [], []
-    for k, fl in detail.items():
-        if k in exist: du.append({"record_id": exist[k], "fields": fl})
-        else: dc.append({"fields": fl})
-    for k, rid in exist.items():
-        if k not in detail: dd.append(rid)
-    for i in range(0, len(dc), 500): c.create_records(BASE, T_DETAIL, dc[i:i+500])
-    for i in range(0, len(du), 500): c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_DETAIL}/records/batch_update", json={"records": du[i:i+500]})
-    for i in range(0, len(dd), 500): c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_DETAIL}/records/batch_delete", json={"records": dd[i:i+500]})
-    print(f"✓ Ghi working {len(updates)} · chi tiết tạo {len(dc)}/cập nhật {len(du)}/xóa {len(dd)}")
+    print(f"✓ Ghi working {len(updates)}")
+    # GỘP VỀ 1 BẢNG: xóa bảng chi tiết cũ (chỉ khi còn tồn tại, idempotent)
+    tbls = c._request("GET", f"/open-apis/bitable/v1/apps/{BASE}/tables", params={"page_size": 100}).get("items", [])
+    old = next((t["table_id"] for t in tbls if t["name"] == "Video KOC chi tiết (SISMO)"), None)
+    if old:
+        c._request("DELETE", f"/open-apis/bitable/v1/apps/{BASE}/tables/{old}")
+        print("  - đã xóa bảng 'Video KOC chi tiết (SISMO)' (gộp về 1 bảng)")
 
     # === Bảng TOÀN BỘ video chiến dịch (KOC) — upsert theo Khóa ===
     t_all = find_or_create_table(c, T_ALL_NAME)

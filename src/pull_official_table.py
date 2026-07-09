@@ -38,7 +38,7 @@ MANUAL_COLS = ["Link video (dán tay) 1", "Link video (dán tay) 2", "Link video
 # Bảng "toàn bộ video chiến dịch (KOC)" — mỗi video 1 dòng, gom theo chiến dịch, KHÔNG lọc chặt SP
 T_ALL_NAME = "Video chiến dịch (toàn bộ - KOC)"
 ALL_FIELDS = [
-    ("Khóa", 1), ("Mã hợp tác", 1), ("KOC", 1), ("Chiến dịch", 1), ("Sản phẩm (ID)", 1), ("Shop", 1),
+    ("Khóa", 1), ("Mã hợp tác", 1), ("Mã video", 1), ("KOC", 1), ("Chiến dịch", 1), ("Sản phẩm (ID)", 1), ("Shop", 1),
     ("Link video", 15), ("Khớp SP", 3), ("View", 2), ("GMV", 2), ("Số bán", 2), ("Ngày đăng", 5), ("Cập nhật lúc", 5),
 ]
 STAGE_FLD = "Luồng làm việc (công thức-KO XOÁ)"  # formula phản chiếu tên stage (đọc qua batch_get, không qua search)
@@ -247,7 +247,7 @@ def main():
             for v in vids.values():
                 k = f"{mht}|{v['vid']}"
                 l = f"https://www.tiktok.com/@{v['handle']}/video/{v['vid']}"
-                allrec[k] = {"Khóa": k, "Mã hợp tác": mht, "KOC": handle, "Chiến dịch": cname,
+                allrec[k] = {"Khóa": k, "Mã hợp tác": mht, "Mã video": str(v["vid"]), "KOC": handle, "Chiến dịch": cname,
                              "Sản phẩm (ID)": pid or "", "Shop": v["sname"], "Link video": {"link": l, "text": l},
                              "Khớp SP": "✓ Đúng SP", "View": v["views"], "GMV": v["gmv"], "Số bán": v["units"],
                              "Ngày đăng": v["post_ms"], "Cập nhật lúc": now}
@@ -284,7 +284,7 @@ def main():
             for v in cand:
                 k = f"{mht}|{v['vid']}"
                 l = f"https://www.tiktok.com/@{v['handle']}/video/{v['vid']}"
-                detail[k] = {"Khóa": k, "Mã hợp tác": mht, "KOC": handle, "Chiến dịch": "", "Shop": v["sname"],
+                detail[k] = {"Khóa": k, "Mã hợp tác": mht, "Mã video": str(v["vid"]), "KOC": handle, "Chiến dịch": ci.get("name", ""), "Shop": v["sname"],
                              "Link video": {"link": l, "text": l}, "View": v["views"], "GMV": v["gmv"], "Số bán": v["units"],
                              "Ngày đăng": v["post_ms"], "Nguồn": "TikTok Shop API", "Cập nhật lúc": now}
         else:
@@ -307,7 +307,9 @@ def main():
             updates.append({"record_id": rid, "fields": fl})
     for i in range(0, len(updates), 500):
         c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_update", json={"records": updates[i:i+500]})
-    # detail upsert
+    # detail upsert — đảm bảo cột mới "Mã video" tồn tại ở bảng chi tiết
+    if "Mã video" not in {x["field_name"] for x in c.list_fields(BASE, T_DETAIL)}:
+        c.create_field(BASE, T_DETAIL, {"field_name": "Mã video", "type": 1}); print("  + cột Mã video (chi tiết)")
     exist = {}
     for r in search(c, T_DETAIL, ["Khóa"]):
         k = txt(r["fields"].get("Khóa"))
@@ -325,6 +327,9 @@ def main():
 
     # === Bảng TOÀN BỘ video chiến dịch (KOC) — upsert theo Khóa ===
     t_all = find_or_create_table(c, T_ALL_NAME)
+    have_a = {x["field_name"] for x in c.list_fields(BASE, t_all)}   # đảm bảo cột mới ở bảng đã có
+    for n, t in ALL_FIELDS:
+        if n not in have_a: c.create_field(BASE, t_all, {"field_name": n, "type": t}); print(f"  + cột {n} (toàn bộ)")
     ex2 = {}
     for r in search(c, t_all, ["Khóa"]):
         k = txt(r["fields"].get("Khóa"))

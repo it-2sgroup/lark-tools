@@ -174,7 +174,7 @@ def main():
     need = defaultdict(dict)   # uuid -> {vid: handle}
     for r in rows:
         f = r["fields"]
-        if txt(f.get("Kết quả hợp tác")).strip() == "Thất bại": continue  # MHT thất bại → không fetch
+        if txt(f.get("Kết quả hợp tác")).strip() == "Thất bại" or stages.get(r["record_id"]) == "Đã kết thúc": continue  # thất bại / đã kết thúc → không fetch
         ci = cmap.get((recids(f.get("Chiến dịch thực hiện")) or [None])[0], {})
         sh = shops.get(ci.get("shop", ""))
         if not sh: continue
@@ -201,11 +201,13 @@ def main():
     for r in rows:
         f = r["fields"]
         mht = txt(f.get("Mã hợp tác"))
-        if txt(f.get("Kết quả hợp tác")).strip() == "Thất bại":  # MHT thất bại → bỏ qua, không kéo
+        _kq = txt(f.get("Kết quả hợp tác")).strip(); _stg = stages.get(r["record_id"], "")
+        if _kq == "Thất bại" or _stg == "Đã kết thúc":  # thất bại / đã kết thúc → bỏ qua, không kéo
+            _lbl = "⚫ MHT thất bại — không kéo" if _kq == "Thất bại" else "⚫ Đã kết thúc — không kéo"
             fl = {n: None for n, _ in NEW_FIELDS}
-            fl["Trạng thái kéo"] = "⚫ MHT thất bại — không kéo"; fl["Cảnh báo link tay"] = None
+            fl["Trạng thái kéo"] = _lbl; fl["Cảnh báo link tay"] = None
             updates.append({"record_id": r["record_id"], "fields": fl})
-            matched.add(r["record_id"]); stat["⚫ MHT thất bại — không kéo"] += 1
+            matched.add(r["record_id"]); stat[_lbl] += 1
             continue
         ci = cmap.get((recids(f.get("Chiến dịch thực hiện")) or [None])[0], {})
         handle = kmap.get((recids(f.get("Mã Tiktoker*")) or [None])[0], "")

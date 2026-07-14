@@ -18,6 +18,7 @@ from pull_official_table import txt, search, BASE, T_WORK, STAGE_FLD
 from latest_post_date import first_air_ms, SRC as LINK_SRC, DATE_FLDS   # dùng chung: link đầu tiên Air trong khoảng chiến dịch
 
 T_PERF_NAME = "Điểm hiệu suất Booking"
+T_PERF_ID = "tblFj87ZYBXvh6Ql"   # id cố định — đổi tên bảng (vd thêm tiền tố "3.4.") không hụt
 VN = timezone(timedelta(hours=7))
 YEAR = "2026"   # "Tháng" không có năm → mặc định 2026 (data hiện tại đều 2026)
 
@@ -69,7 +70,7 @@ def main():
     c = LarkClient()
     M = build_metrics(c)
     d = c._request("GET", f"/open-apis/bitable/v1/apps/{BASE}/tables", params={"page_size": 100})
-    tid = next((t["table_id"] for t in d.get("items", []) if t["name"] == T_PERF_NAME), None)
+    tid = next((t["table_id"] for t in d.get("items", []) if t["table_id"] == T_PERF_ID or T_PERF_NAME in t["name"]), None)
     if not tid:
         print("Chưa có bảng 'Điểm hiệu suất Booking' — Sếp tạo bảng + cột Nhân viên A/Tháng trước."); return
     have = {x["field_name"] for x in c.list_fields(BASE, tid)}   # đảm bảo có cột mới

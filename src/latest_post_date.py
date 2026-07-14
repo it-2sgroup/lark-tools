@@ -12,6 +12,7 @@ import argparse
 from datetime import datetime, timezone, timedelta
 from lark_client import LarkClient
 from pull_official_table import txt, search, VID_RE, BASE, T_WORK, DAY
+from vt_resolve import resolve_vids, flush as vt_flush, stat as vt_stat
 
 COL = "Ngày đăng đầu tiên"
 SRC = ["Link video (dán tay) 1", "Link video (API)", "List Link bài đăng", "Link bài đăng"]
@@ -28,7 +29,7 @@ def _date(f, k):
     return None
 
 def first_air_ms(f):             # ngày Air link ĐẦU TIÊN thỏa TRONG khoảng chiến dịch (+2 ngày)
-    post = [(int(vid) >> 32) * 1000 for k in SRC for vid in VID_RE.findall(txt(f.get(k)))]
+    post = [(int(vid) >> 32) * 1000 for k in SRC for vid in resolve_vids(txt(f.get(k)))]
     if not post: return None
     st, en = _date(f, DATE_FLDS[0]), _date(f, DATE_FLDS[1])
     if st and en:
@@ -59,7 +60,8 @@ def main():
         print("(dry-run — không ghi)"); return
     for i in range(0, len(updates), 500):
         c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_update", json={"records": updates[i:i+500]})
-    print(f"✓ Đã điền cột '{COL}' cho {nhave} dòng có link")
+    vt_flush()
+    print(f"✓ Đã điền cột '{COL}' cho {nhave} dòng có link · mở short link: OK {vt_stat['short_ok']}/lỗi {vt_stat['short_fail']}")
 
 if __name__ == "__main__":
     main()

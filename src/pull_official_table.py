@@ -18,6 +18,7 @@ import argparse, json, os, re, subprocess
 from collections import defaultdict
 import requests
 from lark_client import LarkClient, FieldType
+from vt_resolve import resolve_url, flush as vt_flush, stat as vt_stat
 
 BASE = "VaVIbKHhAabKWSs6r92ltKS2g7m"
 T_WORK = "tblKYBLGaJKUw79w"; T_CAMP = "tblewBkjSJEIKrGB"; T_KOC = "tblDDCVuikuwfSa1"; T_DETAIL = "tbl6r2jm6SiRfRW5"
@@ -179,9 +180,10 @@ def main():
         sh = shops.get(ci.get("shop", ""))
         if not sh: continue
         for col in MANUAL_COLS:
-            s = txt(f.get(col)); mm = VID_RE.search(s)
+            full = resolve_url(txt(f.get(col)))          # mở link rút gọn vt.tiktok.com nếu có
+            mm = VID_RE.search(full) if full else None
             if mm and str(mm.group(1)) not in by_vid:
-                hm = re.search(r"@([\w.\-]+)/video", s)
+                hm = re.search(r"@([\w.\-]+)/video", full)
                 need[sh["id"]][str(mm.group(1))] = (hm.group(1).lower() if hm else "")
     ttof = {sh["id"]: tt for tt, sh in shops.items()}; nameof = {sh["id"]: sh["name"] for tt, sh in shops.items()}
     fetched = 0
@@ -222,7 +224,8 @@ def main():
             s = txt(f.get(col)).strip()
             if not s:
                 continue
-            mm = VID_RE.search(s)
+            full = resolve_url(s)                        # khớp /video hoặc mở link rút gọn vt.tiktok.com
+            mm = VID_RE.search(full) if full else None
             if not mm:
                 reasons.append(f"Link {i}: không phải link video"); continue
             vid = str(mm.group(1))
@@ -330,6 +333,8 @@ def main():
     for i in range(0, len(au), 500): c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{t_all}/records/batch_update", json={"records": au[i:i+500]})
     for i in range(0, len(ad), 500): c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{t_all}/records/batch_delete", json={"records": ad[i:i+500]})
     print(f"✓ Bảng toàn bộ: {len(allrec)} video (tạo {len(ac)}/cập nhật {len(au)}/xóa {len(ad)})")
+    vt_flush()
+    print(f"Mở link rút gọn vt.tiktok.com: OK {vt_stat['short_ok']} / lỗi {vt_stat['short_fail']}")
 
 if __name__ == "__main__":
     main()

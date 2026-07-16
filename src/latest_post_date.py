@@ -37,6 +37,14 @@ def first_air_ms(f):             # ngày Air link ĐẦU TIÊN thỏa TRONG kho�
         return min(cand) if cand else min(post)  # ưu tiên link TRONG khoảng; nếu không có → lấy link sớm nhất (data đồng nhất, gồm CD đã kết thúc)
     return min(post)             # chiến dịch thiếu ngày → tạm lấy link sớm nhất
 
+def first_air_strict(f):         # CHO ĐIỂM: video đăng TRONG khung chiến dịch [st, en] — KHÔNG đệm, KHÔNG fallback
+    post = [(int(vid) >> 32) * 1000 for k in SRC for vid in resolve_vids(txt(f.get(k)))]
+    if not post: return None
+    st, en = _date(f, DATE_FLDS[0]), _date(f, DATE_FLDS[1])
+    if not (st and en): return None            # thiếu ngày CD → không đủ căn cứ tính điểm
+    cand = [m for m in post if st <= m <= en]   # đúng khung, KHÔNG cộng đệm
+    return min(cand) if cand else None          # ngoài khung → không tính điểm
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--dry-run", action="store_true"); a = ap.parse_args()
     c = LarkClient()

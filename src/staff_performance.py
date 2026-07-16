@@ -15,7 +15,7 @@ from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from lark_client import LarkClient
 from pull_official_table import txt, search, BASE, T_WORK, STAGE_FLD
-from latest_post_date import first_air_ms, SRC as LINK_SRC, DATE_FLDS   # dùng chung: link đầu tiên Air trong khoảng chiến dịch
+from latest_post_date import first_air_ms, first_air_strict, SRC as LINK_SRC, DATE_FLDS   # ms = ngày đăng (lenient, cho tháng); strict = cho ĐIỂM (đúng khung, không đệm)
 
 T_PERF_NAME = "Điểm hiệu suất Booking"
 T_PERF_ID = "tblFj87ZYBXvh6Ql"   # id cố định — đổi tên bảng (vd thêm tiền tố "3.4.") không hụt
@@ -49,15 +49,16 @@ def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu (đầy đ
             f = r["fields"]
             u = f.get("Người thực hiện"); nm = u[0].get("name") if isinstance(u, list) and u else ""
             if not nm: continue
-            ms = first_air_ms(f)                      # link đầu tiên Air TRONG khoảng chiến dịch (+2 ngày)
-            if ms:                                    # có Air hợp lệ → tháng theo ngày Air
+            ms = first_air_ms(f)                      # ngày đăng (lenient) → xác định THÁNG + tong
+            ms_pts = first_air_strict(f)              # cho ĐIỂM: video đăng ĐÚNG khung chiến dịch, KHÔNG đệm
+            if ms:                                    # có ngày đăng → tháng theo ngày đăng
                 mon = datetime.fromtimestamp(ms / 1000, VN).strftime("%Y-%m")
-            else:                                     # chưa Air → tháng theo cột "Tháng" của mã
+            else:                                     # chưa có → tháng theo cột "Tháng" của mã
                 mon = parse_month(_fx(f, "Tháng"))
             if not mon: continue                      # không xác định được tháng → bỏ
             g = M[(nm, mon)]; g["tong"] += 1
             if _fx(f, "Kết quả hợp tác") == "Thất bại": g["fail"] += 1
-            if ms and _fx(f, STAGE_FLD) == "Xong":    # ĐÃ XONG = Air hợp lệ + luồng Xong
+            if ms_pts and _fx(f, STAGE_FLD) == "Xong":  # ĐÃ XONG = Air ĐÚNG khung (không đệm) + luồng Xong
                 g["dax"] += 1
                 cap = _fx(f, "Cấp chiển dịch")
                 if cap == "Cấp 1": g["c1"] += 1

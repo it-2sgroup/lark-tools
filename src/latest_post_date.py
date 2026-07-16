@@ -15,7 +15,9 @@ from pull_official_table import txt, search, VID_RE, BASE, T_WORK, DAY
 from vt_resolve import resolve_vids, flush as vt_flush, stat as vt_stat
 
 COL = "Ngày đăng đầu tiên"
-SRC = ["Link video (dán tay) 1", "Link video (API)", "List Link bài đăng", "Link bài đăng"]
+SRC = ["Link video (dán tay) 1", "Link video (dán tay) 2", "Link video (dán tay) 3",
+       "Link video (dán tay) 4", "Link video (dán tay) 5",
+       "Link video (API)", "List Link bài đăng", "Link bài đăng"]
 DATE_FLDS = ["Thời gian bắt đầu chiến dịch", "Thời gian kết thúc"]
 BUFFER = 2 * DAY                 # cho trễ 1-2 ngày sau khi chiến dịch kết thúc
 VN = timezone(timedelta(hours=7))

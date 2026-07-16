@@ -35,7 +35,8 @@ NEW_FIELDS = [
     ("Số bán (API)", FieldType.NUMBER), ("Ngày đăng (API)", FieldType.DATETIME), ("Nguồn khớp", FieldType.TEXT),
 ]
 # 3 cột nhân viên dán tay (input) — hệ thống CHỈ ĐỌC, không ghi/xóa (tránh mất link)
-MANUAL_COLS = ["Link video (dán tay) 1", "Link video (dán tay) 2", "Link video (dán tay) 3"]
+MANUAL_COLS = ["Link video (dán tay) 1", "Link video (dán tay) 2", "Link video (dán tay) 3",
+               "Link video (dán tay) 4", "Link video (dán tay) 5"]
 # Bảng "toàn bộ video chiến dịch (KOC)" — mỗi video 1 dòng, gom theo chiến dịch, KHÔNG lọc chặt SP
 T_ALL_NAME = "Video chiến dịch (toàn bộ - KOC)"
 ALL_FIELDS = [
@@ -263,10 +264,8 @@ def main():
             status = "🟡 Chiến dịch thiếu link SP"
         elif wrong_prod:
             status = "🔴 SAI sản phẩm — kiểm lại"
-        elif n >= 3:
-            status = "🟢 Đủ (≥3 video)"
         elif n >= 1:
-            status = "🟠 Thiếu video (1–2, cần đủ 3)"
+            status = "🟢 Có video"          # 1 video là đủ (bỏ luật cần ≥3)
         else:
             status = "⚪ Chưa có video"
         stat[status] += 1

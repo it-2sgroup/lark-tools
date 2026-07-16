@@ -34,7 +34,7 @@ def first_air_ms(f):             # ngày Air link ĐẦU TIÊN thỏa TRONG kho�
     st, en = _date(f, DATE_FLDS[0]), _date(f, DATE_FLDS[1])
     if st and en:
         cand = [m for m in post if st <= m <= en + BUFFER]
-        return min(cand) if cand else None     # không có link nào trong khoảng → không tính
+        return min(cand) if cand else min(post)  # ưu tiên link TRONG khoảng; nếu không có → lấy link sớm nhất (data đồng nhất, gồm CD đã kết thúc)
     return min(post)             # chiến dịch thiếu ngày → tạm lấy link sớm nhất
 
 def main():

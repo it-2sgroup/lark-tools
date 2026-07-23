@@ -47,6 +47,14 @@ def first_air_strict(f):         # CHO ĐIỂM: video đăng TRONG khung chiến
     cand = [m for m in post if st <= m <= en]   # đúng khung, KHÔNG cộng đệm
     return min(cand) if cand else None          # ngoài khung → không tính điểm
 
+def count_air_strict(f):          # SỐ video hợp lệ đăng TRONG [st, en] (không đệm) — cho điểm Cấp 5
+    st, en = _date(f, DATE_FLDS[0]), _date(f, DATE_FLDS[1])
+    if not (st and en): return 0
+    vids = set()
+    for k in SRC:
+        vids.update(resolve_vids(txt(f.get(k))))
+    return sum(1 for v in vids if st <= (int(v) >> 32) * 1000 <= en)
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--dry-run", action="store_true"); a = ap.parse_args()
     c = LarkClient()

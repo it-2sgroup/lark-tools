@@ -15,7 +15,7 @@ from collections import defaultdict
 from datetime import datetime, timezone, timedelta
 from lark_client import LarkClient
 from pull_official_table import txt, search, BASE, T_WORK, STAGE_FLD
-from latest_post_date import first_air_ms, first_air_strict, SRC as LINK_SRC, DATE_FLDS   # ms = ngày đăng (lenient, cho tháng); strict = cho ĐIỂM (đúng khung, không đệm)
+from latest_post_date import first_air_ms, first_air_strict, count_air_strict, SRC as LINK_SRC, DATE_FLDS   # ms = ngày đăng (lenient, cho tháng); strict = cho ĐIỂM (đúng khung, không đệm); count = số video (Cấp 5)
 
 T_PERF_NAME = "Điểm hiệu suất Booking"
 T_PERF_ID = "tblFj87ZYBXvh6Ql"   # id cố định — đổi tên bảng (vd thêm tiền tố "3.4.") không hụt
@@ -36,7 +36,7 @@ def parse_month(s):          # "Tháng 6" -> "2026-06"
     m = re.search(r"(\d{1,2})", s or "")
     return f"{YEAR}-{int(m.group(1)):02d}" if m else None
 
-def _zero(): return {"tong": 0, "dax": 0, "c1": 0, "c2": 0, "nocap": 0, "fail": 0}
+def _zero(): return {"tong": 0, "dax": 0, "c1": 0, "c2": 0, "c5": 0, "c5pts": 0, "nocap": 0, "fail": 0}
 
 def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu (đầy đủ phễu công việc)
     ids = [r["record_id"] for r in search(c, T_WORK, ["Mã hợp tác"])]
@@ -63,6 +63,8 @@ def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu (đầy đ
                 cap = _fx(f, "Cấp chiển dịch")
                 if cap == "Cấp 1": g["c1"] += 1
                 elif cap == "Cấp 2": g["c2"] += 1
+                elif cap == "Cấp 5":                       # Cấp 5: mỗi video 1 điểm, tối đa 5
+                    g["c5"] += 1; g["c5pts"] += min(count_air_strict(f), 5)
                 else: g["nocap"] += 1
     return M
 
@@ -75,7 +77,7 @@ def main():
     if not tid:
         print("Chưa có bảng 'Điểm hiệu suất Booking' — Sếp tạo bảng + cột Nhân viên A/Tháng trước."); return
     have = {x["field_name"] for x in c.list_fields(BASE, tid)}   # đảm bảo có cột mới
-    for n in ["Đang làm", "Thất bại"]:
+    for n in ["Đang làm", "Thất bại", "Mã Cấp 5"]:
         if n not in have and not a.dry_run:
             c.create_field(BASE, tid, {"field_name": n, "type": 2}); print(f"  + cột {n}")
     rows = search(c, tid, ["Nhân viên A", "Tháng"])
@@ -88,12 +90,12 @@ def main():
         if not nm or not mon:
             skipped += 1; continue                    # dòng chưa fill đủ → bỏ qua
         g = M.get((nm, mon), _zero())
-        diem = g["c1"] + 2 * g["c2"]
+        diem = g["c1"] + 2 * g["c2"] + g["c5pts"]      # Cấp 5: cộng điểm theo số video (đã chặn trần 5)
         danglam = g["tong"] - g["dax"] - g["fail"]     # còn lại = đang làm (chưa xong, chưa thất bại)
         print(f"{nm:<32}{mon[5:]+'/'+mon[2:4]:<7}{g['tong']:>6}{g['dax']:>6}{danglam:>5}{g['fail']:>9}{diem:>6}")
         updates.append({"record_id": r["record_id"], "fields": {
             "Tổng MHT": g["tong"], "Đã xong": g["dax"], "Đang làm": danglam, "Thất bại": g["fail"],
-            "Mã Cấp 1": g["c1"], "Mã Cấp 2": g["c2"], "TỔNG điểm": diem, "Chưa gắn cấp": g["nocap"]}})
+            "Mã Cấp 1": g["c1"], "Mã Cấp 2": g["c2"], "Mã Cấp 5": g["c5"], "TỔNG điểm": diem, "Chưa gắn cấp": g["nocap"]}})
     print(f"\n{len(updates)} dòng sẽ điền · {skipped} dòng bỏ qua (chưa fill Nhân viên A/Tháng)")
     if a.dry_run:
         print("(dry-run — không ghi)"); return

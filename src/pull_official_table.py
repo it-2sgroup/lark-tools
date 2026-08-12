@@ -78,6 +78,17 @@ def asms(v):
     except: return None
 
 _pc = {}
+def campaign_pid(s):
+    """Lấy product_id từ ô 'Link sản phẩm gắn Video':
+    (1) link đầy đủ có /product/{id}  (2) mã sản phẩm TRẦN 16-19 số  (3) link rút gọn vt.tiktok.com (phải mở — TikTok hay chặn)."""
+    s = (s or "").strip()
+    m = PROD_RE.search(s)                       # link đầy đủ .../product/{id} → đọc thẳng
+    if m: return m.group(1)
+    if re.fullmatch(r"\d{16,19}", s):           # dán THẲNG mã sản phẩm → dùng luôn
+        return s
+    sl = VT_RE.search(s)                        # link rút gọn → mở redirect (best-effort)
+    return resolve_pid(sl.group(0)) if sl else None
+
 def resolve_pid(short):
     if short in _pc: return _pc[short]
     pid = None
@@ -154,15 +165,14 @@ def main():
     cmap = {}
     for r in search(c, T_CAMP, ["Chiến Dịch Thực Hiện", "mã shop", "Thời gian bắt đầu", "Thời gian kết thúc", "Link sản phẩm gắn Video"]):
         f = r["fields"]
-        sl = VT_RE.search(txt(f.get("Link sản phẩm gắn Video")))
         cmap[r["record_id"]] = {"name": txt(f.get("Chiến Dịch Thực Hiện")).strip(), "shop": txt(f.get("mã shop")).strip(),
                                 "start": asms(f.get("Thời gian bắt đầu")), "end": asms(f.get("Thời gian kết thúc")),
-                                "short": sl.group(0) if sl else ""}
+                                "splink": txt(f.get("Link sản phẩm gắn Video")).strip()}
     kmap = {r["record_id"]: txt(r["fields"].get("Tên kênh")).strip().lstrip("@").lower() for r in search(c, T_KOC, ["Tên kênh"])}
-    # resolve product_id các link unique
-    for sl in {ci["short"] for ci in cmap.values() if ci["short"]}:
-        resolve_pid(sl)
-    print(f"Kho: {len(by_vid)} video · Campaign: {len(cmap)} · KOC: {len(kmap)} · product resolve: {sum(1 for v in _pc.values() if v)}/{len(_pc)}")
+    # product_id từ ô "Link sản phẩm gắn Video": link đầy đủ /product/{id} hoặc mã trần → đọc thẳng; link rút gọn → mở (best-effort)
+    for ci in cmap.values():
+        ci["pid"] = campaign_pid(ci["splink"])
+    print(f"Kho: {len(by_vid)} video · Campaign: {len(cmap)} · KOC: {len(kmap)} · có product_id: {sum(1 for ci in cmap.values() if ci.get('pid'))}/{len(cmap)}")
 
     rows = search(c, T_WORK, ["Mã hợp tác", "Chiến dịch thực hiện", "Mã Tiktoker*", "Kết quả hợp tác"] + MANUAL_COLS)
     stages = load_stages(c, [r["record_id"] for r in rows])  # cho bảng toàn bộ: chỉ KOC luồng "Xong"
@@ -215,7 +225,7 @@ def main():
         ci = cmap.get((recids(f.get("Chiến dịch thực hiện")) or [None])[0], {})
         handle = kmap.get((recids(f.get("Mã Tiktoker*")) or [None])[0], "")
         shop, st, en = ci.get("shop"), ci.get("start"), ci.get("end")
-        pid = _pc.get(ci.get("short", "")) if ci.get("short") else None
+        pid = ci.get("pid")
         # TIÊU CHÍ BẮT BUỘC: KOC + sản phẩm + thời gian chiến dịch (như base slim)
         if not (shop and handle and st and en):
             continue

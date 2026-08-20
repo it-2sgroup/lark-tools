@@ -313,12 +313,15 @@ def main():
         print("(dry-run — không ghi)"); return
 
     # clear dòng cũ hết khớp (đọc riêng View (API) sau khi cột đã tồn tại)
-    filled_before = {r["record_id"] for r in search(c, T_WORK, ["View (API)"]) if r["fields"].get("View (API)") is not None}
+    cur = search(c, T_WORK, ["View (API)"])
+    valid_ids = {r["record_id"] for r in cur}                # id còn tồn tại NGAY TRƯỚC khi ghi
+    filled_before = {r["record_id"] for r in cur if r["fields"].get("View (API)") is not None}
     for rid in filled_before:
         if rid not in matched:
             fl = {n: None for n, _ in NEW_FIELDS}
             fl["Trạng thái kéo"] = None; fl["Cảnh báo link tay"] = None
             updates.append({"record_id": rid, "fields": fl})
+    updates = [u for u in updates if u["record_id"] in valid_ids]  # né record bị xóa giữa chừng (né LarkError 1254043)
     for i in range(0, len(updates), 500):
         c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_update", json={"records": updates[i:i+500]})
     print(f"✓ Ghi working {len(updates)}")

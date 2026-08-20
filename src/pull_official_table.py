@@ -210,7 +210,7 @@ def main():
     if need: print(f"Pre-fetch link tay ngoài kho: gọi API lấy thêm {fetched} video")
 
     updates, allrec = [], {}
-    matched = set(); stat = defaultdict(int)
+    matched = set(); frozen_mht = set(); stat = defaultdict(int)
     for r in rows:
         f = r["fields"]
         mht = txt(f.get("Mã hợp tác"))
@@ -228,6 +228,12 @@ def main():
         pid = ci.get("pid")
         # TIÊU CHÍ BẮT BUỘC: KOC + sản phẩm + thời gian chiến dịch (như base slim)
         if not (shop and handle and st and en):
+            continue
+        # CHỐT: chiến dịch kết thúc QUÁ 5 NGÀY → giữ nguyên GMV/số liệu, KHÔNG kéo/cập nhật thêm
+        if now > en + 5 * DAY:
+            frozen_mht.add(mht)
+            updates.append({"record_id": r["record_id"], "fields": {"Trạng thái kéo": "🔒 Đã chốt (kết thúc +5 ngày)"}})
+            matched.add(r["record_id"]); stat["🔒 Đã chốt (kết thúc +5 ngày)"] += 1
             continue
         # --- Kiểm 3 cột LINK TAY, ghi lý do nếu nhân viên dán SAI ---
         manual, reasons = {}, []
@@ -337,7 +343,8 @@ def main():
         if k in ex2: au.append({"record_id": ex2[k], "fields": fl})
         else: ac.append({"fields": fl})
     for k, rid in ex2.items():
-        if k not in allrec: ad.append(rid)
+        if k not in allrec and k.split("|", 1)[0] not in frozen_mht:  # GIỮ video của chiến dịch đã chốt (không xóa)
+            ad.append(rid)
     for i in range(0, len(ac), 500): c.create_records(BASE, t_all, ac[i:i+500])
     for i in range(0, len(au), 500): c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{t_all}/records/batch_update", json={"records": au[i:i+500]})
     for i in range(0, len(ad), 500): c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{t_all}/records/batch_delete", json={"records": ad[i:i+500]})

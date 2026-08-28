@@ -58,13 +58,14 @@ def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu (đầy đ
             if not mon: continue                      # không xác định được tháng → bỏ
             g = M[(nm, mon)]; g["tong"] += 1
             if _fx(f, "Kết quả hợp tác") == "Thất bại": g["fail"] += 1
-            if ms_pts and _fx(f, STAGE_FLD) == "Xong":  # ĐÃ XONG = Air ĐÚNG khung (không đệm) + luồng Xong
+            cap = _fx(f, "Cấp chiển dịch")
+            if cap == "Cấp 5":                            # CẤP 5: mỗi video 1 điểm (tối đa 5) — KHÔNG cần luồng "Xong"
+                if ms_pts:                                # có video hợp lệ (đúng khung, không đệm)
+                    g["dax"] += 1; g["c5"] += 1; g["c5pts"] += min(count_air_strict(f), 5)
+            elif ms_pts and _fx(f, STAGE_FLD) == "Xong":  # CẤP 1/2: Air đúng khung + luồng "Xong"
                 g["dax"] += 1
-                cap = _fx(f, "Cấp chiển dịch")
                 if cap == "Cấp 1": g["c1"] += 1
                 elif cap == "Cấp 2": g["c2"] += 1
-                elif cap == "Cấp 5":                       # Cấp 5: mỗi video 1 điểm, tối đa 5
-                    g["c5"] += 1; g["c5pts"] += min(count_air_strict(f), 5)
                 else: g["nocap"] += 1
     return M
 

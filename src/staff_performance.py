@@ -38,13 +38,23 @@ def parse_month(s):          # "Tháng 6" -> "2026-06"
 
 def _zero(): return {"tong": 0, "dax": 0, "c1": 0, "c2": 0, "c5": 0, "c5pts": 0, "nocap": 0, "fail": 0}
 
-def mht_points(f, ms_pts=None):   # điểm thưởng của 1 MÃ (đúng luật) — dùng chung cho tổng tháng + cột trên bảng làm việc
+VID_KHUNG = "Số video (khung)"    # số video khớp ĐÚNG khung [st,en] (do pull tính đủ, gồm cả auto) — nguồn đếm cho điểm
+
+def _num(f, key):                 # đọc trường số
+    v = f.get(key)
+    if isinstance(v, dict): v = v.get("value")
+    if isinstance(v, list) and v: v = v[0]
+    try: return float(v)
+    except (TypeError, ValueError): return 0
+
+def mht_points(f):                # điểm thưởng của 1 MÃ (đúng luật) — dùng chung cho tổng tháng + cột bảng làm việc
     if _fx(f, "Kết quả hợp tác") == "Thất bại": return 0        # thất bại → 0
-    if ms_pts is None: ms_pts = first_air_strict(f)
-    if not ms_pts: return 0                                     # không có video đúng khung → 0
+    if _fx(f, STAGE_FLD) == "Đã kết thúc": return 0            # đã kết thúc → 0 (như pull không kéo)
+    nk = int(_num(f, VID_KHUNG))                               # số video khớp TRONG khung (đủ, gồm auto)
+    if nk <= 0: return 0                                        # chưa có video đúng khung → 0
     cap = _fx(f, "Cấp chiển dịch")
-    if cap == "Cấp 5": return min(count_air_strict(f), 5)       # Cấp 5: số video (tối đa 5), KHÔNG cần Xong
-    if _fx(f, STAGE_FLD) == "Xong":                             # Cấp 1/2: cần luồng Xong
+    if cap == "Cấp 5": return min(nk, 5)                        # Cấp 5: số video (tối đa 5), KHÔNG cần Xong
+    if _fx(f, STAGE_FLD) == "Xong":                            # Cấp 1/2: cần luồng Xong
         return 1 if cap == "Cấp 1" else (2 if cap == "Cấp 2" else 0)
     return 0
 
@@ -52,16 +62,15 @@ POINT_COL = "Điểm thưởng (mã)"    # cột script tự ghi vào BẢNG LÀ
 
 def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu (đầy đủ phễu công việc)
     ids = [r["record_id"] for r in search(c, T_WORK, ["Mã hợp tác"])]
-    FL = ["Cấp chiển dịch", STAGE_FLD, "Người thực hiện", "Kết quả hợp tác", "Tháng"] + LINK_SRC + DATE_FLDS
+    FL = ["Cấp chiển dịch", STAGE_FLD, "Người thực hiện", "Kết quả hợp tác", "Tháng", VID_KHUNG] + LINK_SRC + DATE_FLDS
     M = defaultdict(_zero); pts = {}                  # pts: record_id -> điểm thưởng của mã (ghi lên bảng làm việc)
     for i in range(0, len(ids), 100):
         d = c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_get",
                        json={"record_ids": ids[i:i+100], "field_names": FL})
         for r in d["records"]:
             f = r["fields"]
+            pts[r["record_id"]] = mht_points(f)       # điểm/mã (kể cả mã chưa gán nhân viên)
             ms = first_air_ms(f)                      # ngày đăng (lenient) → xác định THÁNG + tong
-            ms_pts = first_air_strict(f)              # cho ĐIỂM: video đăng ĐÚNG khung chiến dịch, KHÔNG đệm
-            pts[r["record_id"]] = mht_points(f, ms_pts)   # điểm/mã (kể cả mã chưa gán nhân viên)
             u = f.get("Người thực hiện"); nm = u[0].get("name") if isinstance(u, list) and u else ""
             if not nm: continue
             if ms:                                    # có ngày đăng → tháng theo ngày đăng
@@ -70,12 +79,14 @@ def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu (đầy đ
                 mon = parse_month(_fx(f, "Tháng"))
             if not mon: continue                      # không xác định được tháng → bỏ
             g = M[(nm, mon)]; g["tong"] += 1
-            if _fx(f, "Kết quả hợp tác") == "Thất bại": g["fail"] += 1; continue   # thất bại → không điểm
+            if _fx(f, "Kết quả hợp tác") == "Thất bại": g["fail"] += 1; continue    # thất bại → không điểm
+            if _fx(f, STAGE_FLD) == "Đã kết thúc": continue                          # đã kết thúc → không điểm
+            nk = int(_num(f, VID_KHUNG))              # số video khớp ĐÚNG khung (đủ, gồm auto)
+            if nk <= 0: continue                      # chưa có video đúng khung → vào "đang làm"
             cap = _fx(f, "Cấp chiển dịch")
-            if cap == "Cấp 5":                            # CẤP 5: mỗi video 1 điểm (tối đa 5) — KHÔNG cần luồng "Xong"
-                if ms_pts:                                # có video hợp lệ (đúng khung, không đệm)
-                    g["dax"] += 1; g["c5"] += 1; g["c5pts"] += min(count_air_strict(f), 5)
-            elif ms_pts and _fx(f, STAGE_FLD) == "Xong":  # CẤP 1/2: Air đúng khung + luồng "Xong"
+            if cap == "Cấp 5":                            # CẤP 5: số video (tối đa 5) — KHÔNG cần luồng "Xong"
+                g["dax"] += 1; g["c5"] += 1; g["c5pts"] += min(nk, 5)
+            elif _fx(f, STAGE_FLD) == "Xong":             # CẤP 1/2: có video đúng khung + luồng "Xong"
                 g["dax"] += 1
                 if cap == "Cấp 1": g["c1"] += 1
                 elif cap == "Cấp 2": g["c2"] += 1

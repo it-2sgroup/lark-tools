@@ -33,6 +33,7 @@ NEW_FIELDS = [
     ("Link video (API)", FieldType.URL), ("Link video 2", FieldType.URL), ("Link video 3", FieldType.URL),
     ("Số video", FieldType.NUMBER), ("View (API)", FieldType.NUMBER), ("GMV (API)", FieldType.NUMBER),
     ("Số bán (API)", FieldType.NUMBER), ("Ngày đăng (API)", FieldType.DATETIME), ("Nguồn khớp", FieldType.TEXT),
+    ("Số video (khung)", FieldType.NUMBER),   # số video khớp ĐÚNG khung [st,en] (không đệm) — dùng tính điểm Cấp 5
 ]
 # 3 cột nhân viên dán tay (input) — hệ thống CHỈ ĐỌC, không ghi/xóa (tránh mất link)
 MANUAL_COLS = ["Link video (dán tay) 1", "Link video (dán tay) 2", "Link video (dán tay) 3",
@@ -296,7 +297,9 @@ def main():
                 "Link video (API)": mk(srt[0]),
                 "Link video 2": mk(srt[1]) if len(srt) > 1 else None,
                 "Link video 3": mk(srt[2]) if len(srt) > 2 else None,
-                "Số video": len(cand), "View (API)": sum(v["views"] for v in cand),
+                "Số video": len(cand),
+                "Số video (khung)": sum(1 for v in cand if v["post_ms"] and st <= v["post_ms"] <= en),  # ĐÚNG khung (không đệm) — cho điểm Cấp 5
+                "View (API)": sum(v["views"] for v in cand),
                 "GMV (API)": sum(v["gmv"] for v in cand), "Số bán (API)": sum(v["units"] for v in cand),
                 "Ngày đăng (API)": max((v["post_ms"] for v in cand if v["post_ms"]), default=None),
                 "Nguồn khớp": "KOC + SP + thời gian" + (" + link tay" if manual else ""),

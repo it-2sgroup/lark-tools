@@ -38,26 +38,39 @@ def parse_month(s):          # "Tháng 6" -> "2026-06"
 
 def _zero(): return {"tong": 0, "dax": 0, "c1": 0, "c2": 0, "c5": 0, "c5pts": 0, "nocap": 0, "fail": 0}
 
+def mht_points(f, ms_pts=None):   # điểm thưởng của 1 MÃ (đúng luật) — dùng chung cho tổng tháng + cột trên bảng làm việc
+    if _fx(f, "Kết quả hợp tác") == "Thất bại": return 0        # thất bại → 0
+    if ms_pts is None: ms_pts = first_air_strict(f)
+    if not ms_pts: return 0                                     # không có video đúng khung → 0
+    cap = _fx(f, "Cấp chiển dịch")
+    if cap == "Cấp 5": return min(count_air_strict(f), 5)       # Cấp 5: số video (tối đa 5), KHÔNG cần Xong
+    if _fx(f, STAGE_FLD) == "Xong":                             # Cấp 1/2: cần luồng Xong
+        return 1 if cap == "Cấp 1" else (2 if cap == "Cấp 2" else 0)
+    return 0
+
+POINT_COL = "Điểm thưởng (mã)"    # cột script tự ghi vào BẢNG LÀM VIỆC (mỗi mã 1 điểm thưởng)
+
 def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu (đầy đủ phễu công việc)
     ids = [r["record_id"] for r in search(c, T_WORK, ["Mã hợp tác"])]
     FL = ["Cấp chiển dịch", STAGE_FLD, "Người thực hiện", "Kết quả hợp tác", "Tháng"] + LINK_SRC + DATE_FLDS
-    M = defaultdict(_zero)
+    M = defaultdict(_zero); pts = {}                  # pts: record_id -> điểm thưởng của mã (ghi lên bảng làm việc)
     for i in range(0, len(ids), 100):
         d = c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_get",
                        json={"record_ids": ids[i:i+100], "field_names": FL})
         for r in d["records"]:
             f = r["fields"]
-            u = f.get("Người thực hiện"); nm = u[0].get("name") if isinstance(u, list) and u else ""
-            if not nm: continue
             ms = first_air_ms(f)                      # ngày đăng (lenient) → xác định THÁNG + tong
             ms_pts = first_air_strict(f)              # cho ĐIỂM: video đăng ĐÚNG khung chiến dịch, KHÔNG đệm
+            pts[r["record_id"]] = mht_points(f, ms_pts)   # điểm/mã (kể cả mã chưa gán nhân viên)
+            u = f.get("Người thực hiện"); nm = u[0].get("name") if isinstance(u, list) and u else ""
+            if not nm: continue
             if ms:                                    # có ngày đăng → tháng theo ngày đăng
                 mon = datetime.fromtimestamp(ms / 1000, VN).strftime("%Y-%m")
             else:                                     # chưa có → tháng theo cột "Tháng" của mã
                 mon = parse_month(_fx(f, "Tháng"))
             if not mon: continue                      # không xác định được tháng → bỏ
             g = M[(nm, mon)]; g["tong"] += 1
-            if _fx(f, "Kết quả hợp tác") == "Thất bại": g["fail"] += 1
+            if _fx(f, "Kết quả hợp tác") == "Thất bại": g["fail"] += 1; continue   # thất bại → không điểm
             cap = _fx(f, "Cấp chiển dịch")
             if cap == "Cấp 5":                            # CẤP 5: mỗi video 1 điểm (tối đa 5) — KHÔNG cần luồng "Xong"
                 if ms_pts:                                # có video hợp lệ (đúng khung, không đệm)
@@ -67,12 +80,22 @@ def build_metrics(c):        # (staff, "YYYY-MM") -> dict số liệu (đầy đ
                 if cap == "Cấp 1": g["c1"] += 1
                 elif cap == "Cấp 2": g["c2"] += 1
                 else: g["nocap"] += 1
-    return M
+    return M, pts
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--dry-run", action="store_true"); a = ap.parse_args()
     c = LarkClient()
-    M = build_metrics(c)
+    M, pts = build_metrics(c)
+    # === Ghi cột "Điểm thưởng (mã)" vào BẢNG LÀM VIỆC (script tự tính, khớp 100% bảng điểm) ===
+    if not a.dry_run:
+        have_w = {x["field_name"] for x in c.list_fields(BASE, T_WORK)}
+        if POINT_COL not in have_w:
+            c.create_field(BASE, T_WORK, {"field_name": POINT_COL, "type": 2}); print(f"  + cột {POINT_COL} (bảng làm việc)")
+        valid = {r["record_id"] for r in search(c, T_WORK, ["Mã hợp tác"])}   # né record bị xóa giữa chừng
+        wu = [{"record_id": rid, "fields": {POINT_COL: p}} for rid, p in pts.items() if rid in valid]
+        for i in range(0, len(wu), 500):
+            c._request("POST", f"/open-apis/bitable/v1/apps/{BASE}/tables/{T_WORK}/records/batch_update", json={"records": wu[i:i+500]})
+        print(f"✓ Ghi '{POINT_COL}' cho {len(wu)} mã (tổng điểm thưởng = {sum(pts.values())})")
     d = c._request("GET", f"/open-apis/bitable/v1/apps/{BASE}/tables", params={"page_size": 100})
     tid = next((t["table_id"] for t in d.get("items", []) if t["table_id"] == T_PERF_ID or T_PERF_NAME in t["name"]), None)
     if not tid:

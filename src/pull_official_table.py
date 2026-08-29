@@ -230,12 +230,9 @@ def main():
         # TIÊU CHÍ BẮT BUỘC: KOC + sản phẩm + thời gian chiến dịch (như base slim)
         if not (shop and handle and st and en):
             continue
-        # CHỐT: chiến dịch kết thúc QUÁ 5 NGÀY → giữ nguyên GMV/số liệu, KHÔNG kéo/cập nhật thêm
-        if now > en + 5 * DAY:
-            frozen_mht.add(mht)
-            updates.append({"record_id": r["record_id"], "fields": {"Trạng thái kéo": "🔒 Đã chốt (kết thúc +5 ngày)"}})
-            matched.add(r["record_id"]); stat["🔒 Đã chốt (kết thúc +5 ngày)"] += 1
-            continue
+        # CHỐT: chiến dịch kết thúc QUÁ 5 NGÀY → ĐÓNG BĂNG TIỀN (GMV/View/Số bán), còn số video khung + điểm vẫn tính
+        is_frozen = now > en + 5 * DAY
+        if is_frozen: frozen_mht.add(mht)
         # --- Kiểm 3 cột LINK TAY, ghi lý do nếu nhân viên dán SAI ---
         manual, reasons = {}, []
         for i, col in enumerate(MANUAL_COLS, 1):
@@ -264,8 +261,8 @@ def main():
                 if v["post_ms"] and st <= v["post_ms"] <= en + 14 * DAY and pid in v["pids"]:
                     auto[str(v["vid"])] = v
         vids = {**auto, **manual}
-        # --- BẢNG TOÀN BỘ: CHỈ KOC luồng "Xong", CHỈ đúng SP (vids đã lọc SP+thời gian) ---
-        if stages.get(r["record_id"]) == "Xong":
+        # --- BẢNG TOÀN BỘ: CHỈ KOC luồng "Xong", CHỈ đúng SP; mã đã CHỐT → giữ dòng cũ (không ghi đè GMV) ---
+        if stages.get(r["record_id"]) == "Xong" and not is_frozen:
             cname = ci.get("name", "")
             for v in vids.values():
                 k = f"{mht}|{v['vid']}"
@@ -308,6 +305,11 @@ def main():
             flds.update({n: None for n, _ in NEW_FIELDS})
             flds["Trạng thái kéo"] = status
             flds["Cảnh báo link tay"] = (" · ".join(reasons) or None)
+        if is_frozen:                       # ĐÃ CHỐT: đóng băng TIỀN (giữ giá trị cũ), vẫn cập nhật số video/điểm/link/status
+            stat[status] -= 1; status = "🔒 Đã chốt (kết thúc +5 ngày)"; stat[status] += 1
+            flds["Trạng thái kéo"] = status
+            for k in ("GMV (API)", "View (API)", "Số bán (API)"):
+                flds.pop(k, None)           # không ghi tiền → giữ số đã chốt
         updates.append({"record_id": r["record_id"], "fields": flds})
 
     print(f"\nTổng dòng: {len(rows)} | bảng video: {len(allrec)}")

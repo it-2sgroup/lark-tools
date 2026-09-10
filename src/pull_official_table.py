@@ -25,7 +25,7 @@ T_WORK = "tblKYBLGaJKUw79w"; T_CAMP = "tblewBkjSJEIKrGB"; T_KOC = "tblDDCVuikuwf
 DAY = 86400000
 VID_RE = re.compile(r"/video/(\d{15,25})")
 VT_RE = re.compile(r"https?://vt\.tiktok\.com/[A-Za-z0-9_-]+")
-PROD_RE = re.compile(r"/(?:view/)?product/(\d{16,19})")
+PROD_RE = re.compile(r"(?:/(?:view/)?product/|/pdp/)(\d{16,19})")  # /product/{id}, /view/product/{id}, shop.tiktok.com/.../pdp/{id}
 UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X)"
 PG = {"PGHOST": "aws-1-ap-northeast-1.pooler.supabase.com", "PGUSER": "postgres.cnlsipzreupurxptvbxt",
       "PGDATABASE": "postgres", "PGPASSWORD": os.getenv("SISMO_PGPASSWORD", "")}
@@ -227,8 +227,25 @@ def main():
         handle = kmap.get((recids(f.get("Mã Tiktoker*")) or [None])[0], "")
         shop, st, en = ci.get("shop"), ci.get("start"), ci.get("end")
         pid = ci.get("pid")
-        # TIÊU CHÍ BẮT BUỘC: KOC + sản phẩm + thời gian chiến dịch (như base slim)
+        # TIÊU CHÍ BẮT BUỘC: shop + KOC + thời gian chiến dịch — thiếu 1 trong 4 thì KHÔNG kéo được,
+        # nhưng phải BÁO RÕ lý do (khác im lặng continue trước đây) để không lặp lại vụ Saiza/Dược Bảo Linh
         if not (shop and handle and st and en):
+            missing = []
+            if not shop: missing.append("mã shop")
+            if not handle: missing.append("KOC")
+            if not (st and en): missing.append("thời gian chiến dịch")
+            lbl = "🟠 Thiếu " + "/".join(missing) + " — không kéo được"
+            fl = {n: None for n, _ in NEW_FIELDS}
+            fl["Trạng thái kéo"] = lbl; fl["Cảnh báo link tay"] = None
+            updates.append({"record_id": r["record_id"], "fields": fl})
+            matched.add(r["record_id"]); stat[lbl] += 1
+            continue
+        if shop not in shops:
+            lbl = "🟠 Shop chưa kết nối đồng bộ video"
+            fl = {n: None for n, _ in NEW_FIELDS}
+            fl["Trạng thái kéo"] = lbl; fl["Cảnh báo link tay"] = None
+            updates.append({"record_id": r["record_id"], "fields": fl})
+            matched.add(r["record_id"]); stat[lbl] += 1
             continue
         # CHỐT: chiến dịch kết thúc QUÁ 5 NGÀY → ĐÓNG BĂNG TIỀN (GMV/View/Số bán), còn số video khung + điểm vẫn tính
         is_frozen = now > en + 5 * DAY

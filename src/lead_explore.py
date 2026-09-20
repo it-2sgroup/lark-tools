@@ -6,7 +6,7 @@ import os
 from collections import Counter
 from lark_client import LarkClient
 
-APP_TOKEN = os.getenv("LARK_BASE_APP_TOKEN", "VGxuwmLJUiGKQAkwAHtlBAXkggd")
+APP_TOKEN = os.environ["LARK_BASE_APP_TOKEN"]
 TABLE = "tblmhY4b0lce7fLH"  # DATA Khách hàng TT
 
 # Cột quan tâm cho dashboard chất lượng + phân loại lead

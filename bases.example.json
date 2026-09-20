@@ -1,0 +1,13 @@
+{
+  "_comment": "Sổ đăng ký Base cho MCP server. Copy file này thành bases.json rồi điền App Token thật của Base bạn (lấy từ URL, phần sau /base/ hoặc /wiki/). Nhớ Add app Lark của bạn làm Collaborator của Base trong UI Lark trước khi dùng.",
+  "default": "example",
+  "bases": {
+    "example": {
+      "app_token": "DÁN_APP_TOKEN_CỦA_BASE_VÀO_ĐÂY",
+      "name": "Tên Base ví dụ",
+      "aliases": ["vi du", "example", "test"],
+      "description": "Mô tả ngắn Base này dùng để làm gì.",
+      "production": false
+    }
+  }
+}

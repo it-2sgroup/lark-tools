@@ -280,6 +280,17 @@ class LarkClient:
             json={"fields": fields},
         )
 
+    def delete_records(
+        self, app_token: str, table_id: str, record_ids: list[str]
+    ) -> dict:
+        """XOÁ nhiều record cùng lúc (tối đa 500/lần). Không hoàn tác được —
+        backup trước khi gọi."""
+        return self._request(
+            "POST",
+            f"/open-apis/bitable/v1/apps/{app_token}/tables/{table_id}/records/batch_delete",
+            json={"records": record_ids},
+        )
+
     # ────────────────────────────────────────────────
     # IM: Messaging
     # ────────────────────────────────────────────────

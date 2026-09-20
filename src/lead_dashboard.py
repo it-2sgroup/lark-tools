@@ -17,7 +17,7 @@ from collections import Counter, defaultdict
 
 from lark_client import LarkClient, FieldType, LarkError
 
-APP_TOKEN = os.getenv("LARK_BASE_APP_TOKEN", "VGxuwmLJUiGKQAkwAHtlBAXkggd")
+APP_TOKEN = os.environ["LARK_BASE_APP_TOKEN"]
 SRC_TABLE = "tblmhY4b0lce7fLH"  # DATA Khách hàng TT
 DASH_TABLE_NAME = "📊 DASHBOARD Chất lượng Lead"
 

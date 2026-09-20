@@ -2,7 +2,7 @@
 Tạo BẢNG DANH BẠ KOC MỚI (sạch) — chỉ giữ các trường dùng nhiều & quan trọng.
 Tạo cấu trúc TRỐNG (không migrate data).
 
-Base đích: QU5KblYypavEkaswAJPl0Vebg6j
+Base đích: đặt trong biến môi trường LARK_BASE_APP_TOKEN (xem .env.example)
 
 Chạy:
     python3 src/create_koc_table.py            # dry-run: in schema
@@ -11,6 +11,7 @@ Chạy:
 from __future__ import annotations
 
 import argparse
+import os
 import socket
 import sys
 import time
@@ -25,7 +26,7 @@ from lark_client import LarkClient, LarkError
 
 console = Console()
 
-APP_TOKEN = "QU5KblYypavEkaswAJPl0Vebg6j"
+APP_TOKEN = os.environ["LARK_BASE_APP_TOKEN"]
 TABLE_NAME = "BK · Danh bạ KOC"
 
 DATE = {"date_formatter": "yyyy/MM/dd"}

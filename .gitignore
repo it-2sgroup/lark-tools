@@ -3,6 +3,7 @@
 .env.local
 *.key
 credentials.json
+bases.json
 
 # Python
 __pycache__/

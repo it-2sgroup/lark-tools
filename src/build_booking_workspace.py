@@ -1,11 +1,9 @@
 """
 Dựng KHU LÀM VIỆC BOOKING MỚI (sạch) — thêm bảng vào Base hiện có.
 
-Base đích: QU5KblYypavEkaswAJPl0Vebg6j (chứa danh bạ KOC + Sản phẩm)
+Base đích: đặt trong biến môi trường LARK_BASE_APP_TOKEN (xem .env.example)
 - KHÔNG đụng bảng cũ. Chỉ TẠO THÊM 4 bảng mới.
-- Link thẳng vào 2 bảng có sẵn:
-    Danh bạ KOC  = tbltzFfJDS32TZko  (Thông tin TIKTOKER)
-    Sản phẩm     = tbl1VjzQGH031ZdB  (Danh sách Sản phẩm)
+- Link thẳng vào 2 bảng có sẵn, ID đặt trong LARK_TBL_DANHBA / LARK_TBL_SANPHAM.
 
 Chạy:
     python3 src/build_booking_workspace.py            # dry-run: in schema
@@ -14,6 +12,7 @@ Chạy:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -26,9 +25,9 @@ from lark_client import LarkClient, LarkError
 
 console = Console()
 
-APP_TOKEN = "QU5KblYypavEkaswAJPl0Vebg6j"
-TBL_DANHBA = "tbltzFfJDS32TZko"   # Thông tin TIKTOKER
-TBL_SANPHAM = "tbl1VjzQGH031ZdB"  # Danh sách Sản phẩm
+APP_TOKEN = os.environ["LARK_BASE_APP_TOKEN"]
+TBL_DANHBA = os.environ["LARK_TBL_DANHBA"]    # Thông tin TIKTOKER
+TBL_SANPHAM = os.environ["LARK_TBL_SANPHAM"]  # Danh sách Sản phẩm
 
 PREFIX = "BK · "  # nhãn nhận diện khu mới
 

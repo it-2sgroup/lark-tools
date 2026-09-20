@@ -13,6 +13,7 @@ Tài liệu:
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from typing import Any, Iterator
@@ -33,6 +34,30 @@ class LarkError(Exception):
         super().__init__(f"[Lark {code}] {msg}")
 
 
+def load_lark_apps() -> dict[str, dict[str, str]]:
+    """Đọc registry multi-app từ biến môi trường LARK_APPS (JSON array).
+
+    Format: [{"key": "sismo", "label": "SISMO", "appId": "cli_xxx", "appSecret": "yyy"}, ...]
+    Trả về dict rỗng nếu không có/không parse được — dùng để chọn app theo `key`
+    thay vì phải đổi LARK_APP_ID/LARK_APP_SECRET trong .env mỗi lần đổi tổ chức.
+    """
+    raw = os.getenv("LARK_APPS", "").strip()
+    if not raw:
+        return {}
+    try:
+        apps = json.loads(raw)
+    except ValueError as e:
+        raise ValueError(f"LARK_APPS không phải JSON hợp lệ: {e}") from e
+
+    registry: dict[str, dict[str, str]] = {}
+    for entry in apps:
+        key = entry.get("key")
+        if not key:
+            continue
+        registry[key] = entry
+    return registry
+
+
 class LarkClient:
     """Client gọi Lark Open API."""
 
@@ -41,7 +66,24 @@ class LarkClient:
         app_id: str | None = None,
         app_secret: str | None = None,
         domain: str | None = None,
+        app: str | None = None,
     ) -> None:
+        """
+        app: key trong LARK_APPS (multi-app) để chọn app_id/app_secret của tổ chức
+             đó — dùng khi 1 máy cần thao tác nhiều tổ chức Lark khác nhau. Bỏ
+             trống thì dùng app_id/app_secret truyền vào, hoặc LARK_APP_ID/
+             LARK_APP_SECRET (hành vi cũ, không đổi).
+        """
+        if app:
+            registry = load_lark_apps()
+            entry = registry.get(app)
+            if not entry:
+                available = ", ".join(sorted(registry)) or "(rỗng — chưa cấu hình LARK_APPS)"
+                raise ValueError(f"Không tìm thấy app '{app}' trong LARK_APPS. Có sẵn: {available}")
+            app_id = app_id or entry.get("appId")
+            app_secret = app_secret or entry.get("appSecret")
+            domain = domain or entry.get("domain")
+
         self.app_id = app_id or os.getenv("LARK_APP_ID")
         self.app_secret = app_secret or os.getenv("LARK_APP_SECRET")
         self.domain = (domain or os.getenv("LARK_DOMAIN", "https://open.larksuite.com")).rstrip("/")
@@ -49,7 +91,7 @@ class LarkClient:
         if not self.app_id or not self.app_secret:
             raise ValueError(
                 "Thiếu LARK_APP_ID hoặc LARK_APP_SECRET. "
-                "Kiểm tra file .env hoặc truyền tham số khi khởi tạo."
+                "Kiểm tra file .env, biến LARK_APPS, hoặc truyền tham số khi khởi tạo."
             )
 
         self._token: str | None = None

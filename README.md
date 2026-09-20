@@ -1,38 +1,43 @@
-# 🔧 Lark Tools — KOC Booking Management
+# 🔧 Lark Tools — Lark/Feishu OpenAPI toolkit + MCP servers
 
-Bộ tool Python để kết nối với **Lark Open API**:
-- Đọc dữ liệu từ Lark Base hiện có
-- Tự động tạo Base mới với schema đã thiết kế
-- Tổng hợp dữ liệu, gửi báo cáo automation
+Bộ tool Python để kết nối với **Lark (Feishu) Open API**, dùng như:
+- Script CLI: đọc/ghi/audit/backup Lark Base (Bitable), báo cáo, dựng Base mới
+- **MCP server** cho Claude Code / Claude Desktop / bất kỳ MCP client nào
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Quick Start — chạy được sau khi clone
 
-### 1. Đọc hướng dẫn chi tiết
-👉 **[HUONG-DAN-SETUP.md](./HUONG-DAN-SETUP.md)** — hướng dẫn từng bước tạo Lark App, lấy credential
+### 0. Yêu cầu
+- Python 3.10+
+- Node.js + npx (chỉ cần nếu dùng server `lark-official`/`lark-official-full`)
+- 1 **Lark Custom App** đã tạo (App ID + App Secret) — xem [HUONG-DAN-SETUP.md](./HUONG-DAN-SETUP.md) nếu chưa có
 
-### 2. Cài đặt
+> Mỗi người clone repo này phải **tự tạo App Lark của riêng mình** trên tổ chức Lark của họ. Repo không đi kèm bất kỳ App ID/Secret/App Token thật nào — `.env` và `bases.json` bị gitignore, chỉ có file `.example` làm mẫu.
+
+### 1. Cài đặt
 ```bash
-cd "/Users/macbookairm2/Documents/Claude/CODE /lark-tools"
-pip3 install -r requirements.txt
+git clone https://github.com/Sismo-agen/lark-tools.git
+cd lark-tools
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
 cp .env.example .env
-# Mở .env, điền App ID + Secret + App Token
+# Mở .env, điền LARK_APP_ID / LARK_APP_SECRET / LARK_DOMAIN / LARK_BASE_APP_TOKEN
 ```
 
-### 3. Test kết nối
+### 2. Test kết nối
 ```bash
 python3 src/test_connection.py
 ```
 
-### 4. Đọc dữ liệu Base
+### 3. Đọc dữ liệu Base
 ```bash
 python3 src/read_base.py                       # Bảng đầu tiên, 10 records
 python3 src/read_base.py --table "Booking"     # Bảng cụ thể
 python3 src/read_base.py --all --export data.xlsx  # Tất cả, xuất Excel
 ```
 
-### 5. Tạo Base mới với schema KOC Booking
+### 4. Tạo Base mới với schema KOC Booking (tuỳ chọn, ví dụ mẫu)
 ```bash
 python3 src/design_base.py            # Dry-run: xem schema
 python3 src/design_base.py --create   # Thật sự tạo Base
@@ -40,21 +45,63 @@ python3 src/design_base.py --create   # Thật sự tạo Base
 
 ---
 
+## 🔌 Dùng làm MCP server (Claude Code / Claude Desktop)
+
+Repo có sẵn 3 MCP server, cấu hình trong file `.mcp.json` ở project dùng repo này (không tự sinh sẵn — bạn cần tạo, xem mẫu bên dưới):
+
+```json
+{
+  "mcpServers": {
+    "lark-base": {
+      "command": "/đường-dẫn-tới/lark-tools/.venv/bin/python",
+      "args": ["/đường-dẫn-tới/lark-tools/src/mcp_server.py"],
+      "env": { "LARK_ENV_FILE": "/đường-dẫn-tới/lark-tools/.env" }
+    },
+    "lark-official": {
+      "command": "/đường-dẫn-tới/lark-tools/.venv/bin/python",
+      "args": ["/đường-dẫn-tới/lark-tools/src/mcp_official_launcher.py"],
+      "env": { "LARK_ENV_FILE": "/đường-dẫn-tới/lark-tools/.env" }
+    },
+    "lark-official-full": {
+      "command": "/đường-dẫn-tới/lark-tools/.venv/bin/python",
+      "args": ["/đường-dẫn-tới/lark-tools/src/mcp_official_full_launcher.py"],
+      "env": { "LARK_ENV_FILE": "/đường-dẫn-tới/lark-tools/.env" }
+    }
+  }
+}
+```
+
+| Server | Tool | Cần scope Lark App |
+|---|---|---|
+| `lark-base` | 12 tool Bitable tự viết (list/overview/schema/query/create/update/delete record & field, backup, gửi tin) — dùng file `bases.json` (copy từ `bases.example.json`) để đăng ký nhiều Base | `bitable:app`, `im:message` (nếu dùng `lark_send_message`) |
+| `lark-official` | 11 tool chính thức: Doc (đọc/import/search doc, permission Drive, Wiki) + Calendar | `docx:document`, `drive:drive`, `wiki:wiki`, `calendar:calendar` |
+| `lark-official-full` | Toàn bộ **1.255 tool** của gói `@larksuiteoapi/lark-mcp` — xem danh mục đầy đủ ở [docs/LARK_MCP_TOOLS_CATALOG.md](./docs/LARK_MCP_TOOLS_CATALOG.md) | Tuỳ tool gọi tới — chỉ tool nào **App của bạn có scope tương ứng** mới chạy được, còn lại sẽ lỗi 403/permission denied |
+
+Sau khi sửa `.mcp.json`, **khởi động lại Claude Code/Claude Desktop** để nạp server mới.
+
+---
+
 ## 📂 Cấu trúc project
 
 ```
 lark-tools/
-├── HUONG-DAN-SETUP.md       ← Hướng dẫn setup Lark App (đọc trước!)
-├── README.md                ← File này
-├── .env.example             ← Template credential
-├── .env                     ← Credential thật (KHÔNG commit)
-├── .gitignore
+├── HUONG-DAN-SETUP.md              ← Hướng dẫn tạo Lark App + scope (đọc trước!)
+├── README.md                       ← File này
+├── .env.example                    ← Template credential
+├── .env                            ← Credential thật (KHÔNG commit, đã gitignore)
+├── bases.example.json              ← Template đăng ký nhiều Base cho lark-base
+├── bases.json                      ← Đăng ký Base thật (KHÔNG commit, đã gitignore)
+├── docs/LARK_MCP_TOOLS_CATALOG.md  ← Danh mục 1255 tool của lark-official-full
 ├── requirements.txt
 └── src/
-    ├── lark_client.py       ← Client gọi Lark API
-    ├── test_connection.py   ← Test kết nối
-    ├── read_base.py         ← Đọc dữ liệu
-    └── design_base.py       ← Tạo Base mới (KOC Booking)
+    ├── lark_client.py                    ← Client gọi Lark API
+    ├── mcp_server.py                     ← MCP server "lark-base" (Bitable tự viết)
+    ├── mcp_official_launcher.py          ← MCP server "lark-official" (preset doc+calendar)
+    ├── mcp_official_full_launcher.py     ← MCP server "lark-official-full" (toàn bộ 1255 tool)
+    ├── lark_all_tools.txt                ← Danh sách tên 1255 tool feed cho -t
+    ├── test_connection.py                ← Test kết nối
+    ├── read_base.py                      ← Đọc dữ liệu
+    └── design_base.py                    ← Tạo Base mới (ví dụ KOC Booking)
 ```
 
 ---

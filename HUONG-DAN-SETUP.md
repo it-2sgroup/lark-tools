@@ -85,7 +85,15 @@ Click **"Add Permission"** và tìm + chọn các quyền sau:
 |---|---|---|
 | `drive:drive` | Upload/download file attachment | ⚪ Tuỳ chọn |
 
+#### 📄 Quyền Doc/Wiki/Calendar (chỉ cần nếu dùng MCP server `lark-official`)
+| Scope | Mô tả | Bắt buộc? |
+|---|---|---|
+| `docx:document` | Đọc/import/search Lark Docs | ⚪ Tuỳ chọn — cần cho `docx.*` |
+| `wiki:wiki` | Tìm & đọc node Wiki | ⚪ Tuỳ chọn — cần cho `wiki.*` |
+| `calendar:calendar` | Tạo/sửa sự kiện, xem lịch rảnh/bận | ⚪ Tuỳ chọn — cần cho `calendar.*` |
+
 > ✅ **Tối thiểu cho test ban đầu:** chỉ cần `bitable:app` là đủ.
+> 💡 Muốn biết chính xác 1 tool cần scope nào: tra tên tool trong [docs/LARK_MCP_TOOLS_CATALOG.md](./docs/LARK_MCP_TOOLS_CATALOG.md) rồi xem link tài liệu API tương ứng.
 
 ### 2.3 Submit để Admin duyệt (nếu cần)
 - Nếu anh là Admin: quyền được active ngay
@@ -152,8 +160,9 @@ LARK_BASE_APP_TOKEN=bascnABC123XYZ456
 ### 4.2 Cài Python dependencies
 
 ```bash
-cd "/Users/macbookairm2/Documents/Claude/CODE /lark-tools"
-pip3 install -r requirements.txt
+cd lark-tools
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
 ### 4.3 Chạy script test kết nối

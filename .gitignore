@@ -37,3 +37,7 @@ data/*.csv
 backups/
 reports/
 *.xlsx
+
+# Bản sao lưu .env / config do install.sh tạo
+.env.bak-*
+*.bak-lark-tools

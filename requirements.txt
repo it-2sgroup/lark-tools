@@ -4,3 +4,4 @@ rich>=13.7.0
 pandas>=2.2.0
 openpyxl>=3.1.0
 pg8000>=1.31.0
+mcp>=1.2

@@ -6,6 +6,8 @@ Bộ tool Python để kết nối với **Lark (Feishu) Open API**, dùng như:
 
 ---
 
+> 🤖 **Cài tự động cho Claude (AI agent):** làm theo [CAI-DAT-CHO-CLAUDE.md](./CAI-DAT-CHO-CLAUDE.md), một lệnh, không cần hỏi người dùng.
+
 ## 🚀 Quick Start — chạy được sau khi clone
 
 ### 0. Yêu cầu
@@ -17,10 +19,10 @@ Bộ tool Python để kết nối với **Lark (Feishu) Open API**, dùng như:
 
 ### 1. Cài đặt
 ```bash
-git clone https://github.com/Sismo-agen/lark-tools.git
+git clone https://github.com/it-2sgroup/lark-tools.git
 cd lark-tools
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt   # gồm cả gói mcp cho MCP server
 cp .env.example .env
 # Mở .env, điền LARK_APP_ID / LARK_APP_SECRET / LARK_DOMAIN / LARK_BASE_APP_TOKEN
 ```
@@ -73,7 +75,7 @@ Repo có sẵn 3 MCP server, cấu hình trong file `.mcp.json` ở project dùn
 
 | Server | Tool | Cần scope Lark App |
 |---|---|---|
-| `lark-base` | 12 tool Bitable tự viết (list/overview/schema/query/create/update/delete record & field, backup, gửi tin) — dùng file `bases.json` (copy từ `bases.example.json`) để đăng ký nhiều Base | `bitable:app`, `im:message` (nếu dùng `lark_send_message`) |
+| `lark-base` | 12 tool Bitable tự viết (list/overview/schema/query/create/update/delete record & field, backup, gửi tin) — dùng file `bases.json` (copy từ `bases.example.json`) để đăng ký nhiều Base. Thêm 6 tool **tạo file, chia sẻ & chuyển quyền sở hữu**: `lark_create_file`, `lark_share_file`, `lark_find_person`, `lark_file_members`, `lark_set_link_share`, `lark_transfer_owner` (logic ở `src/lark_drive.py`) | `bitable:app`, `im:message` (nếu dùng `lark_send_message`); tạo file & chia sẻ cần thêm `drive:drive`, `docx:document`, `sheets:spreadsheet`, `contact:user.base:readonly`, `contact:user.email:readonly`, `contact:department.base:readonly` |
 | `lark-official` | 11 tool chính thức: Doc (đọc/import/search doc, permission Drive, Wiki) + Calendar | `docx:document`, `drive:drive`, `wiki:wiki`, `calendar:calendar` |
 | `lark-official-full` | Toàn bộ **1.255 tool** của gói `@larksuiteoapi/lark-mcp` — xem danh mục đầy đủ ở [docs/LARK_MCP_TOOLS_CATALOG.md](./docs/LARK_MCP_TOOLS_CATALOG.md) | Tuỳ tool gọi tới — chỉ tool nào **App của bạn có scope tương ứng** mới chạy được, còn lại sẽ lỗi 403/permission denied |
 

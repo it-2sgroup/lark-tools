@@ -77,13 +77,16 @@ Click **"Add Permission"** và tìm + chọn các quyền sau:
 #### 👤 Quyền user info (để map Person field)
 | Scope | Mô tả | Bắt buộc? |
 |---|---|---|
-| `contact:user.base:readonly` | Đọc info nhân viên (tên, email) | ⚪ Tuỳ chọn |
+| `contact:user.base:readonly` | Đọc info nhân viên (tên) | ⚪ Tuỳ chọn — cần để chia sẻ file theo tên |
+| `contact:user.email:readonly` | Đọc email nhân viên | ⚪ Tuỳ chọn — cần để chia sẻ file theo email |
+| `contact:department.base:readonly` | Đọc phòng ban (để lấy đủ người trong phòng ban được cấp) | ⚪ Tuỳ chọn — cần để chia sẻ file |
 | `contact:user.id:readonly` | Đọc User ID | ⚪ Tuỳ chọn |
 
 #### 📁 Quyền Drive (cho file/attachment)
 | Scope | Mô tả | Bắt buộc? |
 |---|---|---|
-| `drive:drive` | Upload/download file attachment | ⚪ Tuỳ chọn |
+| `drive:drive` | Upload/download file attachment, tạo thư mục, **chia sẻ quyền file** | ⚪ Tuỳ chọn — cần cho `lark_create_file` / `lark_share_file` |
+| `sheets:spreadsheet` | Tạo bảng tính | ⚪ Tuỳ chọn — cần khi tạo Sheet |
 
 #### 📄 Quyền Doc/Wiki/Calendar (chỉ cần nếu dùng MCP server `lark-official`)
 | Scope | Mô tả | Bắt buộc? |

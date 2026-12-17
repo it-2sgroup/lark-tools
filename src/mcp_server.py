@@ -36,6 +36,7 @@ try:
 except ImportError:  # pragma: no cover - SDK 1.x
     from mcp.server.fastmcp import FastMCP as _Server  # noqa: E402
 
+import lark_drive as ld  # noqa: E402
 import lark_fields as lf  # noqa: E402
 from lark_client import LarkClient, LarkError  # noqa: E402
 
@@ -47,7 +48,14 @@ mcp = _Server(
         "→ rồi mới đọc/ghi.\n"
         "Luôn xem schema trước khi ghi để lấy đúng tên cột.\n"
         "Tool xoá mặc định chỉ xem trước; chỉ đặt confirm=True sau khi người dùng "
-        "đã đồng ý bằng lời."
+        "đã đồng ý bằng lời.\n"
+        "Tạo file (Base/Docx/Sheet/Thư mục) và chia sẻ cho ai đó: lark_create_file "
+        "(có share_with) hoặc lark_share_file. Người nhận ghi theo tên hoặc email; "
+        "tool tự tìm trong danh bạ mọi tổ chức. Nếu tool báo khớp nhiều người thì hỏi "
+        "lại người dùng, không tự chọn. Chỉ bật chia sẻ bằng link (lark_set_link_share) "
+        "khi người dùng yêu cầu rõ.\n"
+        "Chuyển quyền sở hữu (lark_transfer_owner): gọi trước với confirm=False để xem "
+        "trước, nói rõ cho người dùng rồi chỉ gọi confirm=True sau khi họ đồng ý bằng lời."
     ),
 )
 
@@ -81,6 +89,13 @@ ERROR_HINTS: dict[int, str] = {
     1254003: "Kiểu dữ liệu truyền vào không khớp với kiểu của cột.",
     1254043: "record_id không tồn tại. Lấy lại record_id bằng lark_query_records.",
     1254046: "Không xoá được cột chính (Primary Field) của bảng.",
+    99991672: "App thiếu quyền (scope) cho thao tác này. Vào Lark Developer Console → "
+    "app → Permissions & Scopes, bật scope mà thông báo lỗi nêu, rồi tạo phiên bản "
+    "mới và chờ admin duyệt.",
+    1063001: "Tham số không hợp lệ: thường do sai loại file (file_type) hoặc người "
+    "nhận không chia sẻ được theo cách này.",
+    1063002: "App không có quyền quản lý file này. Chọn đúng app đã tạo file (tham số "
+    "app), hoặc thêm app làm người có toàn quyền trên file.",
 }
 
 
@@ -879,6 +894,188 @@ def lark_send_message(text: str, chat_id: str = "") -> str:
         )
     result = client().send_text_message(target, text)
     return f"✅ Đã gửi tin nhắn. message_id=`{result.get('message_id', '')}`"
+
+
+# ────────────────────────────────────────────────
+# Tool: tạo file Drive & chia sẻ quyền (logic ở lark_drive.py)
+# ────────────────────────────────────────────────
+
+
+def _split_people(people: str) -> list[str]:
+    return [p.strip() for p in people.replace(";", ",").replace("\n", ",").split(",") if p.strip()]
+
+
+def _share_lines(file_ref: str, people: list[str], perm: str, file_type: str, app: str, notify: bool) -> list[str]:
+    lines = []
+    for person in people:
+        try:
+            r = ld.share_file(file_ref, person, perm, file_type, app, notify)
+            who = ld.describe_person(r["person"]) if r["via"] == "openid" else f"{person} (chia sẻ thẳng qua email)"
+            lines.append(f"✅ {ld.PERMS[perm]} → {who}")
+        except LarkError as exc:
+            hint = ERROR_HINTS.get(exc.code, "")
+            lines.append(f"❌ '{person}': Lark báo lỗi [{exc.code}] {exc.msg}" + (f" — {hint}" if hint else ""))
+        except ValueError as exc:
+            lines.append(f"❌ '{person}': {exc}")
+    return lines
+
+
+@safe_tool
+def lark_find_person(query: str) -> str:
+    """Tìm người trong danh bạ Lark của mọi tổ chức (mọi app trong LARK_APPS).
+
+    Dùng trước khi chia sẻ nếu tên người dùng đưa ra có thể trùng nhiều người.
+
+    Args:
+        query: email (khớp chính xác) hoặc tên, không cần dấu, vd "kim tien sismo".
+    """
+    people = ld.find_people(query)
+    if not people:
+        return f"Không tìm thấy ai khớp '{query}'."
+    return f"**{len(people)} người** khớp '{query}':\n" + "\n".join(f"- {ld.describe_person(p)}" for p in people)
+
+
+@safe_tool
+def lark_create_file(
+    title: str,
+    file_type: str = "bitable",
+    share_with: str = "",
+    perm: str = "full_access",
+    folder: str = "",
+    app: str = "",
+) -> str:
+    """Tạo file mới trên Lark Drive, và chia sẻ luôn cho người được nêu.
+
+    Args:
+        title: tên file.
+        file_type: "bitable" (Base), "docx" (tài liệu), "sheet" (bảng tính), "folder" (thư mục).
+        share_with: tên hoặc email người nhận, nhiều người cách nhau bằng dấu phẩy. Bỏ trống = không chia sẻ.
+        perm: quyền cấp cho người nhận: "view", "edit" hoặc "full_access".
+        folder: URL hoặc token thư mục đích. Bỏ trống = thư mục gốc của app.
+        app: key app trong LARK_APPS dùng để tạo file. Bỏ trống = app lưu file mặc định (2sgroup / LARK_FILE_APP).
+    """
+    r = ld.create_file(title, file_type, folder, app)
+    lines = [
+        f"✅ Đã tạo {ld.CREATABLE_TYPES[r['type']]} **{r['title']}** bằng app {ld.app_label(r['app'])}",
+        f"- Link: {r['url'] or '(không lấy được link)'}",
+        f"- Token: `{r['token']}`",
+    ]
+    people = _split_people(share_with)
+    if people:
+        lines.append("\n**Chia sẻ:**")
+        lines += _share_lines(r["url"] or r["token"], people, perm, r["type"], r["app"], True)
+    return "\n".join(lines)
+
+
+@safe_tool
+def lark_share_file(
+    file: str,
+    people: str,
+    perm: str = "full_access",
+    file_type: str = "",
+    app: str = "",
+    notify: bool = True,
+) -> str:
+    """Chia sẻ quyền truy cập 1 file Lark có sẵn cho một hoặc nhiều người.
+
+    Người nhận có thể ở bất kỳ tổ chức nào có app trong LARK_APPS (2SGROUP, SISMO,
+    SAIZA...), kể cả khác tổ chức với file.
+
+    Args:
+        file: URL file (Base, docx, sheet, thư mục, wiki...) hoặc token.
+        people: tên hoặc email, nhiều người cách nhau bằng dấu phẩy.
+        perm: "view", "edit" hoặc "full_access".
+        file_type: chỉ cần khi `file` là token trần (bitable, docx, sheet, folder, doc, wiki, file).
+        app: app đang quản lý file. Bỏ trống = app lưu file mặc định.
+        notify: gửi thông báo Lark cho người nhận.
+    """
+    people_list = _split_people(people)
+    if not people_list:
+        return "❌ Chưa có người nhận."
+    return "\n".join(_share_lines(file, people_list, perm, file_type, app, notify))
+
+
+@safe_tool
+def lark_file_members(file: str, file_type: str = "", app: str = "") -> str:
+    """Xem ai đang có quyền trên 1 file (để kiểm tra sau khi chia sẻ).
+
+    Args:
+        file: URL hoặc token file.
+        file_type: chỉ cần khi `file` là token trần.
+        app: app đang quản lý file. Bỏ trống = app lưu file mặc định.
+    """
+    members = ld.list_members(file, file_type, app)
+    if not members:
+        return "File chưa có thành viên nào (hoặc app không xem được)."
+    rows = [
+        {
+            "Tên": m.get("name") or "(người ngoài tổ chức của app)",
+            "Loại": m.get("member_type", ""),
+            "Quyền": ld.PERMS.get(m.get("perm", ""), m.get("perm", "")),
+        }
+        for m in members
+    ]
+    return md_table(rows, ["Tên", "Loại", "Quyền"])
+
+
+@safe_tool
+def lark_transfer_owner(
+    file: str,
+    person: str,
+    confirm: bool = False,
+    keep_app_access: bool = True,
+    stay_put: bool = True,
+    file_type: str = "",
+    app: str = "",
+) -> str:
+    """Chuyển quyền sở hữu file cho 1 người trong CÙNG tổ chức với app đang sở hữu file.
+
+    Khó đảo ngược: muốn lấy lại thì chủ mới phải tự chuyển trả. Gọi trước với
+    confirm=False (mặc định) để xem trước người nhận, hỏi người dùng, rồi mới gọi
+    lại với confirm=True. Người ở tổ chức khác thì không chuyển được: dùng
+    lark_share_file với perm="full_access" thay thế.
+
+    Args:
+        file: URL hoặc token file.
+        person: tên hoặc email người nhận (chỉ tìm trong tổ chức sở hữu file).
+        confirm: False = chỉ xem trước; True = chuyển thật.
+        keep_app_access: app giữ lại toàn quyền sau khi chuyển (để vẫn quản lý được file).
+        stay_put: giữ file ở thư mục hiện tại, không dời sang Drive cá nhân của chủ mới.
+        file_type: chỉ cần khi `file` là token trần.
+        app: app đang sở hữu file. Bỏ trống = app lưu file mặc định.
+    """
+    r = ld.transfer_owner(
+        file, person, file_type, app,
+        keep_app_access=keep_app_access, stay_put=stay_put, dry_run=not confirm,
+    )
+    who = ld.describe_person(r["person"])
+    notes = [
+        f"- App {ld.app_label(r['app'])} " + ("vẫn giữ toàn quyền" if keep_app_access else "mất hẳn quyền trên file"),
+        "- File " + ("giữ nguyên thư mục hiện tại" if stay_put else "dời sang Drive cá nhân của chủ mới"),
+    ]
+    if not r["done"]:
+        return (
+            f"👀 Xem trước: sẽ chuyển quyền sở hữu file `{r['token']}` cho **{who}**.\n"
+            + "\n".join(notes)
+            + "\nHỏi người dùng xác nhận, rồi gọi lại với confirm=True."
+        )
+    return f"✅ Đã chuyển quyền sở hữu cho **{who}**.\n" + "\n".join(notes)
+
+
+@safe_tool
+def lark_set_link_share(file: str, mode: str, file_type: str = "", app: str = "") -> str:
+    """Bật/tắt chia sẻ bằng link. CHỈ dùng khi người dùng yêu cầu rõ.
+
+    Args:
+        file: URL hoặc token file.
+        mode: "closed", "tenant_readable", "tenant_editable", "anyone_readable",
+            "anyone_editable" (anyone_* = ai có link đều vào được, kể cả người ngoài).
+        file_type: chỉ cần khi `file` là token trần.
+        app: app đang quản lý file. Bỏ trống = app lưu file mặc định.
+    """
+    ld.set_link_share(file, mode, file_type, app)
+    return f"✅ {ld.LINK_SHARE_MODES[mode]}"
+
 
 
 if __name__ == "__main__":

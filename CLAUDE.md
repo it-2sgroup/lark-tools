@@ -19,6 +19,7 @@ lark-tools/
 ├── requirements.txt
 ├── src/
 │   ├── lark_client.py        # API client class
+│   ├── lark_drive.py         # Tạo file Drive + tìm người trên mọi app + chia sẻ / chuyển quyền sở hữu (lib + CLI)
 │   ├── test_connection.py    # Test kết nối
 │   ├── read_base.py          # Đọc bảng + export
 │   ├── audit_base.py         # Audit toàn Base (tables, fields, links)

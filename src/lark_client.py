@@ -287,6 +287,40 @@ class LarkClient:
             if not page_token:
                 break
 
+    def search_records(
+        self,
+        app_token: str,
+        table_id: str,
+        filter_cond: dict | None = None,
+        field_names: list[str] | None = None,
+        view_id: str | None = None,
+        page_size: int = 100,
+    ) -> Iterator[dict]:
+        """Duyệt record qua endpoint search (lọc server-side; Formula/Lookup ra giá trị đọc được)."""
+        page_token: str | None = None
+        body: dict[str, Any] = {}
+        if view_id:
+            body["view_id"] = view_id
+        if field_names:
+            body["field_names"] = field_names
+        if filter_cond:
+            body["filter"] = filter_cond
+        while True:
+            params: dict[str, Any] = {"page_size": min(page_size, 500)}
+            if page_token:
+                params["page_token"] = page_token
+            data = self._request(
+                "POST",
+                f"/open-apis/bitable/v1/apps/{app_token}/tables/{table_id}/records/search",
+                params=params,
+                json=body,
+            )
+            for item in (data.get("items") or []):
+                yield item
+            page_token = data.get("page_token") if data.get("has_more") else None
+            if not page_token:
+                break
+
     def list_records(
         self,
         app_token: str,
@@ -336,6 +370,47 @@ class LarkClient:
     # ────────────────────────────────────────────────
     # IM: Messaging
     # ────────────────────────────────────────────────
+
+    # ────────────────────────────────────────────────
+    # IM: nhóm chat
+    # ────────────────────────────────────────────────
+
+    def list_chats(self, page_size: int = 100) -> list[dict]:
+        """Các nhóm chat mà bot của app đang là thành viên."""
+        out: list[dict] = []
+        page_token = None
+        while True:
+            params: dict[str, Any] = {"page_size": page_size}
+            if page_token:
+                params["page_token"] = page_token
+            data = self._request("GET", "/open-apis/im/v1/chats", params=params)
+            out += data.get("items") or []
+            page_token = data.get("page_token") if data.get("has_more") else None
+            if not page_token:
+                return out
+
+    def list_chat_members(self, chat_id: str, member_id_type: str = "open_id") -> list[dict]:
+        out: list[dict] = []
+        page_token = None
+        while True:
+            params: dict[str, Any] = {"page_size": 100, "member_id_type": member_id_type}
+            if page_token:
+                params["page_token"] = page_token
+            data = self._request("GET", f"/open-apis/im/v1/chats/{chat_id}/members", params=params)
+            out += data.get("items") or []
+            page_token = data.get("page_token") if data.get("has_more") else None
+            if not page_token:
+                return out
+
+    def add_chat_members(self, chat_id: str, member_ids: list[str], member_id_type: str = "open_id") -> dict:
+        """Thêm người vào nhóm. Trả về invalid_id_list / not_existed_id_list / pending_approval_id_list."""
+        return self._request(
+            "POST",
+            f"/open-apis/im/v1/chats/{chat_id}/members",
+            params={"member_id_type": member_id_type, "succeed_type": 1},
+            json={"id_list": member_ids},
+        )
+
 
     def send_text_message(self, chat_id: str, text: str, receive_id_type: str = "chat_id") -> dict:
         """Gửi tin nhắn text vào chat/user."""

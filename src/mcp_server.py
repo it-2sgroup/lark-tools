@@ -896,6 +896,90 @@ def lark_send_message(text: str, chat_id: str = "") -> str:
     return f"✅ Đã gửi tin nhắn. message_id=`{result.get('message_id', '')}`"
 
 
+@safe_tool
+def lark_list_chats(app: str = "", query: str = "") -> str:
+    """Liệt kê các nhóm chat mà bot của app đang tham gia (để lấy chat_id).
+
+    Args:
+        app: key app trong LARK_APPS. Bỏ trống = app lưu file mặc định.
+        query: lọc theo tên nhóm (không phân biệt hoa thường).
+    """
+    app = app or ld.default_file_app()
+    chats = ld.get_client(app).list_chats()
+    q = query.strip().lower()
+    chats = [c for c in chats if q in (c.get("name") or "").lower()]
+    if not chats:
+        return f"Bot của {ld.app_label(app)} không ở nhóm nào" + (f" khớp '{query}'." if q else ".")
+    return f"**{len(chats)} nhóm** (bot {ld.app_label(app)}):\n" + "\n".join(
+        f"- {c.get('name') or '(không tên)'} — `{c['chat_id']}`" for c in chats
+    )
+
+
+@safe_tool
+def lark_add_chat_members(chat: str, people: str, app: str = "", confirm: bool = False) -> str:
+    """Thêm người vào nhóm chat Lark. Mặc định chỉ xem trước; chỉ đặt confirm=True sau khi người dùng đồng ý.
+
+    Bot của app phải là thành viên nhóm (và là quản trị nếu nhóm giới hạn người mời),
+    app cần quyền im:chat. Người được thêm phải nằm trong danh bạ của chính app đó.
+
+    Args:
+        chat: chat_id (oc_...) hoặc tên nhóm (tìm trong các nhóm bot đang ở).
+        people: tên hoặc email, nhiều người cách nhau bằng dấu phẩy.
+        app: key app trong LARK_APPS (app có bot trong nhóm). Bỏ trống = app lưu file mặc định.
+        confirm: False = xem trước. True = thực hiện thêm.
+    """
+    app = app or ld.default_file_app()
+    c = ld.get_client(app)
+
+    chat_id, chat_name = chat.strip(), ""
+    if not chat_id.startswith("oc_"):
+        hits = [x for x in c.list_chats() if chat_id.lower() in (x.get("name") or "").lower()]
+        if not hits:
+            return f"❌ Bot của {ld.app_label(app)} không ở nhóm nào tên '{chat}'. Gọi lark_list_chats để xem."
+        if len(hits) > 1:
+            return "❌ Nhiều nhóm khớp, hãy chọn chat_id:\n" + "\n".join(
+                f"- {x.get('name')} — `{x['chat_id']}`" for x in hits
+            )
+        chat_id, chat_name = hits[0]["chat_id"], hits[0].get("name", "")
+
+    resolved: list[dict] = []
+    lines: list[str] = []
+    for q in _split_people(people):
+        try:
+            resolved.append(ld.resolve_person(q, [app]))
+        except ValueError as exc:
+            lines.append(f"❌ '{q}': {exc}")
+    if not resolved:
+        return "\n".join(lines) or "❌ Chưa có người nào để thêm."
+
+    current = {m.get("member_id") for m in c.list_chat_members(chat_id)}
+    todo = [p for p in resolved if p["open_id"] not in current]
+    for p in resolved:
+        if p["open_id"] in current:
+            lines.append(f"ℹ️ {ld.describe_person(p)} đã ở trong nhóm.")
+    head = f"nhóm **{chat_name or chat_id}**"
+    if not todo:
+        return "\n".join(lines)
+    if not confirm:
+        return (
+            f"🔎 Xem trước: sẽ thêm {len(todo)} người vào {head}:\n"
+            + "\n".join(f"- {ld.describe_person(p)}" for p in todo)
+            + ("\n" + "\n".join(lines) if lines else "")
+            + "\nChưa thực hiện. Gọi lại với confirm=True sau khi người dùng đồng ý."
+        )
+    r = c.add_chat_members(chat_id, [p["open_id"] for p in todo])
+    bad = set(r.get("invalid_id_list") or []) | set(r.get("not_existed_id_list") or [])
+    pend = set(r.get("pending_approval_id_list") or [])
+    for p in todo:
+        if p["open_id"] in bad:
+            lines.append(f"❌ {ld.describe_person(p)}: Lark không chấp nhận id này.")
+        elif p["open_id"] in pend:
+            lines.append(f"⏳ {ld.describe_person(p)}: đang chờ quản trị nhóm duyệt.")
+        else:
+            lines.append(f"✅ Đã thêm {ld.describe_person(p)} vào {head}.")
+    return "\n".join(lines)
+
+
 # ────────────────────────────────────────────────
 # Tool: tạo file Drive & chia sẻ quyền (logic ở lark_drive.py)
 # ────────────────────────────────────────────────
